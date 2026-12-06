@@ -93,3 +93,11 @@ Public datasets and benchmarks to provide power-system models, grid frequency me
 | ARPA-E Grid Optimization Challenge | GOLL NLP | [View the repository](https://github.com/gollnlp/gollnlp) |
 | ARPA-E Grid Optimization Challenge | GOC3Benchmark.jl | [View the benchmark](https://github.com/lanl-ansi/GOC3Benchmark.jl) |
 | ARPA-E Grid Optimization Challenge | Data Utilities | [View Utilities](https://github.com/GOCompetition/C3DataUtilities) |
+
+## Development
+
+Install the project and development tools with `python -m pip install -e ".[dev]"`, then install the Git hooks with `prek install`. Run all configured checks with:
+
+```shell
+prek run --all-files
+```

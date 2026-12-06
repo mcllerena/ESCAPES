@@ -1,1 +1,5 @@
 .__pycache__/
+
+.venv/
+.ruff_cache/
+src/escapes.egg-info/
