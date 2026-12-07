@@ -6,6 +6,7 @@ from pydantic import PositiveInt
 from r2x_core.units import Unit
 
 from escapes.models.static.enums import ACBusTypes
+from escapes.models.static.named_tuples import MinMax
 from escapes.models.static.topology import Arc, Topology
 
 
@@ -21,6 +22,11 @@ class ACBus(Topology):
     min_voltage_pu: Annotated[float | None, Unit("pu", base="base_voltage_kv")] = None
     max_voltage_pu: Annotated[float | None, Unit("pu", base="base_voltage_kv")] = None
     area_name: str | None = None
+
+    @property
+    def voltage_limits(self) -> MinMax[float]:
+        """Return voltage bounds as a pair."""
+        return MinMax(min=self.min_voltage_pu, max=self.max_voltage_pu)
 
 
 Arc.model_rebuild(_types_namespace={"ACBus": ACBus})

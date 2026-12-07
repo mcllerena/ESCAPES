@@ -13,8 +13,10 @@ class Load(BaseComponent):
 
     bus: ACBus
     base_power: Annotated[float, Unit("MVA")] = 100.0
-    active_power: Annotated[float, Unit("pu", base="base_power")] = 0.0
-    reactive_power: Annotated[float, Unit("pu", base="base_power")] = 0.0
+    active_power_base: Annotated[float, Unit("MW")] = 100.0
+    reactive_power_base: Annotated[float, Unit("MVAr")] = 100.0
+    active_power: Annotated[float, Unit("pu", base="active_power_base")] = 0.0
+    reactive_power: Annotated[float, Unit("pu", base="reactive_power_base")] = 0.0
     group: int | str | None = None
     total_units: int = 1
     units_in_operation: int = 1

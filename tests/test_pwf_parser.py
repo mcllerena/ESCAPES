@@ -61,8 +61,8 @@ def test_bus_voltage_uses_schema_scale_and_unit_display_modes() -> None:
     assert system.units is UnitSystem.PER_UNIT
     assert bus.voltage_pu == pytest.approx(1.0)
     assert bus.base_voltage_kv == pytest.approx(13.8)
-    assert bus.min_voltage_pu == pytest.approx(0.95)
-    assert bus.max_voltage_pu == pytest.approx(1.05)
+    assert bus.voltage_limits.min == pytest.approx(0.95)
+    assert bus.voltage_limits.max == pytest.approx(1.05)
     assert "voltage_pu='1.0 pu'" in repr(bus)
     bus_2 = next(bus for bus in system.get_components(ACBus) if bus.number == 2)
     assert bus_2.angle_degrees == pytest.approx(-8.4)
@@ -103,7 +103,7 @@ def test_transformer_controlled_bus_resolves_signed_bus_id() -> None:
     assert transformer.controlled_bus is bus_840
 
 
-def test_generator_and_load_power_are_stored_in_per_unit() -> None:
+def test_generator_and_load_power_use_per_unit_and_natural_unit_display() -> None:
     system = PWFParser().parse(_FIXTURES / "d_9nodes.pwf")
     generator = next(system.get_components(Generator))
     load = next(system.get_components(Load))
@@ -112,7 +112,10 @@ def test_generator_and_load_power_are_stored_in_per_unit() -> None:
     assert generator.active_power == pytest.approx(2.302)
     assert load.active_power == pytest.approx(0.55)
     assert "active_power='2.302 pu'" in repr(generator)
-    assert "active_power_mw" not in repr(generator)
+
+    system.units = UnitSystem.NATURAL_UNITS
+    assert "active_power='230.2 MW'" in repr(generator)
+    assert "active_power='55.0 MW'" in repr(load)
 
 
 def test_parser_rejects_malformed_schema_and_pair_records(tmp_path: Path) -> None:
@@ -229,15 +232,24 @@ def test_pwf_bus_type_codes_map_to_ac_bus_enums() -> None:
         PWFParser._bus_type(4, Path("case.pwf"))
 
 
-def test_power_repr_rounds_to_four_decimal_places_without_changing_value() -> None:
+def test_per_unit_power_repr_rounds_without_changing_value() -> None:
+    bus = ACBus(name="bus-1", number=1)
     generator = Generator(
         name="generator-1",
-        bus=ACBus(name="bus-1", number=1),
+        bus=bus,
         reactive_power=0.24480000000000002,
+        min_reactive_power=0.1,
+        max_reactive_power=0.2,
     )
+    system = PWFSystem(name="test")
+    system.add_components(bus, generator)
 
     assert generator.reactive_power == 0.24480000000000002
     assert "reactive_power='0.2448 pu'" in repr(generator)
+    assert generator.reactive_power_limits.min == pytest.approx(0.1)
+    assert "min_reactive_power='0.1 pu'" in repr(generator)
+    system.units = UnitSystem.NATURAL_UNITS
+    assert "min_reactive_power='10.0 MVAr'" in repr(generator)
 
 
 def test_read_retains_specialized_dopc_rows() -> None:
@@ -363,10 +375,10 @@ def test_detailed_groups_and_bus_aggregates_are_not_double_counted(
     assert generator_by_bus[1].base_power == pytest.approx(50.0)
     assert generator_by_bus[1].active_power == pytest.approx(0.4)
     assert generator_by_bus[1].reactive_power == pytest.approx(0.04)
-    assert generator_by_bus[1].min_active_power == pytest.approx(0.08)
-    assert generator_by_bus[1].max_active_power == pytest.approx(0.8)
-    assert generator_by_bus[1].min_reactive_power == pytest.approx(-0.12)
-    assert generator_by_bus[1].max_reactive_power == pytest.approx(0.16)
+    assert generator_by_bus[1].active_power_limits.min == pytest.approx(0.08)
+    assert generator_by_bus[1].active_power_limits.max == pytest.approx(0.8)
+    assert generator_by_bus[1].reactive_power_limits.min == pytest.approx(-0.12)
+    assert generator_by_bus[1].reactive_power_limits.max == pytest.approx(0.16)
     assert generator_by_bus[2].active_power == pytest.approx(0.1)
     assert load_by_bus[1].active_power == pytest.approx(0.24)
     assert load_by_bus[1].reactive_power == pytest.approx(0.12)

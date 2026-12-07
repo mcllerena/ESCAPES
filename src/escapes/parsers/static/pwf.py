@@ -46,8 +46,10 @@ class _BranchData(TypedDict):
     resistance_pu: float
     reactance_pu: float
     susceptance: float
-    normal_capacity_mva: float | None
-    emergency_capacity_mva: float | None
+    base_power: float
+    susceptance_base: float
+    normal_capacity: float | None
+    emergency_capacity: float | None
     ext: dict[str, Any]
 
 
@@ -398,20 +400,26 @@ class PWFParser:
                     Generator(
                         name=f"{bus.name}-generator-{suffix}",
                         bus=bus,
-                        active_power=self._float(
-                            record.get("active_generation"),
-                            "DGEI.active_generation",
-                            path,
-                        )
-                        * online_units
-                        / power_base_mva,
-                        reactive_power=self._float(
-                            record.get("reactive_generation"),
-                            "DGEI.reactive_generation",
-                            path,
-                        )
-                        * online_units
-                        / power_base_mva,
+                        active_power=(
+                            self._float(
+                                record.get("active_generation"),
+                                "DGEI.active_generation",
+                                path,
+                            )
+                            * online_units
+                            / power_base_mva
+                        ),
+                        active_power_base=power_base_mva,
+                        reactive_power=(
+                            self._float(
+                                record.get("reactive_generation"),
+                                "DGEI.reactive_generation",
+                                path,
+                            )
+                            * online_units
+                            / power_base_mva
+                        ),
+                        reactive_power_base=power_base_mva,
                         min_active_power=self._per_unit_power(
                             self._scaled_optional_float(
                                 record.get("minimum_power"), online_units
@@ -462,6 +470,8 @@ class PWFParser:
                     bus=buses[bus_number],
                     active_power=active / power_base_mva,
                     reactive_power=reactive / power_base_mva,
+                    active_power_base=power_base_mva,
+                    reactive_power_base=power_base_mva,
                     min_reactive_power=self._per_unit_power(
                         self._optional_float(record.get("min_reactive_generation")),
                         power_base_mva,
@@ -499,6 +509,8 @@ class PWFParser:
                         )
                         / power_base_mva,
                         base_power=power_base_mva,
+                        active_power_base=power_base_mva,
+                        reactive_power_base=power_base_mva,
                         group=group if isinstance(group, (int, str)) else None,
                         total_units=total_units,
                         units_in_operation=online_units,
@@ -522,6 +534,8 @@ class PWFParser:
                     active_power=active / power_base_mva,
                     reactive_power=reactive / power_base_mva,
                     base_power=power_base_mva,
+                    active_power_base=power_base_mva,
+                    reactive_power_base=power_base_mva,
                     ext=self._source_ext("DBAR", record),
                 )
             )
@@ -566,12 +580,17 @@ class PWFParser:
                 / 100.0,
                 "susceptance": self._float(
                     record.get("susceptance"), "DLIN.susceptance", path
+                )
+                / power_base_mva,
+                "base_power": power_base_mva,
+                "susceptance_base": power_base_mva,
+                "normal_capacity": self._per_unit_power(
+                    self._optional_float(record.get("normal_capacity")),
+                    power_base_mva,
                 ),
-                "normal_capacity_mva": self._optional_float(
-                    record.get("normal_capacity")
-                ),
-                "emergency_capacity_mva": self._optional_float(
-                    record.get("emergency_capacity")
+                "emergency_capacity": self._per_unit_power(
+                    self._optional_float(record.get("emergency_capacity")),
+                    power_base_mva,
                 ),
                 "ext": self._source_ext("DLIN", record),
             }
@@ -579,8 +598,12 @@ class PWFParser:
                 components.append(
                     Transformer2W(
                         **common,
-                        tap_minimum_pu=self._optional_float(record.get("tap_minimum")),
-                        tap_maximum_pu=self._optional_float(record.get("tap_maximum")),
+                        tap_minimum_pu=self._optional_float(
+                            record.get("tap_minimum")
+                        ),
+                        tap_maximum_pu=self._optional_float(
+                            record.get("tap_maximum")
+                        ),
                         tap_pu=tap,
                         phase_shift_degrees=phase_shift,
                         number_of_taps=self._optional_int(record.get("number_of_taps")),

@@ -552,13 +552,16 @@ class NewtonRaphsonACPF:
                 raise PowerFlowError(
                     f"branch {branch.name!r} has zero series impedance"
                 )
-            if not math.isfinite(branch.susceptance):
+            susceptance = (
+                branch.susceptance * branch.susceptance_base / base_power_mva
+            )
+            if not math.isfinite(susceptance):
                 raise PowerFlowError(
                     f"branch {branch.name!r} has non-finite shunt susceptance"
                 )
 
             series_admittance = 1.0 / impedance
-            charging_admittance = 0.5j * branch.susceptance / base_power_mva
+            charging_admittance = 0.5j * susceptance
             tap_ratio = branch.tap_pu if isinstance(branch, Transformer2W) else 1.0
             phase_shift = (
                 math.radians(branch.phase_shift_degrees)
@@ -636,9 +639,14 @@ class NewtonRaphsonACPF:
                 raise PowerFlowError(
                     f"generator {generator.name!r} references a bus not in the system"
                 )
-            scale = generator.base_power / base_power_mva
-            active[index] += generator.active_power * scale
-            reactive[index] += generator.reactive_power * scale
+            active[index] += (
+                generator.active_power * generator.active_power_base / base_power_mva
+            )
+            reactive[index] += (
+                generator.reactive_power
+                * generator.reactive_power_base
+                / base_power_mva
+            )
             generators_by_bus.setdefault(index, []).append(generator)
         for load in loads:
             index = bus_index.get(load.bus.number)
@@ -646,9 +654,12 @@ class NewtonRaphsonACPF:
                 raise PowerFlowError(
                     f"load {load.name!r} references a bus not in the system"
                 )
-            scale = load.base_power / base_power_mva
-            active[index] -= load.active_power * scale
-            reactive_power = load.reactive_power * scale
+            active[index] -= (
+                load.active_power * load.active_power_base / base_power_mva
+            )
+            reactive_power = (
+                load.reactive_power * load.reactive_power_base / base_power_mva
+            )
             reactive[index] -= reactive_power
             reactive_load[index] += reactive_power
         return active, reactive, reactive_load, generators_by_bus
@@ -773,31 +784,30 @@ class NewtonRaphsonACPF:
             bus_generators = generators_by_bus.get(bus_index, [])
             if not bus_generators:
                 continue
-            scale = [
-                generator.base_power / base_power_mva for generator in bus_generators
-            ]
+            min_limits = tuple(
+                (generator.min_reactive_power, generator.reactive_power_base)
+                for generator in bus_generators
+            )
+            max_limits = tuple(
+                (generator.max_reactive_power, generator.reactive_power_base)
+                for generator in bus_generators
+            )
             q_min = (
                 sum(
-                    generator.min_reactive_power * factor
-                    for generator, factor in zip(bus_generators, scale)
-                    if generator.min_reactive_power is not None
+                    power * power_base / base_power_mva
+                    for power, power_base in min_limits
+                    if power is not None
                 )
-                if all(
-                    generator.min_reactive_power is not None
-                    for generator in bus_generators
-                )
+                if all(power is not None for power, _ in min_limits)
                 else -math.inf
             )
             q_max = (
                 sum(
-                    generator.max_reactive_power * factor
-                    for generator, factor in zip(bus_generators, scale)
-                    if generator.max_reactive_power is not None
+                    power * power_base / base_power_mva
+                    for power, power_base in max_limits
+                    if power is not None
                 )
-                if all(
-                    generator.max_reactive_power is not None
-                    for generator in bus_generators
-                )
+                if all(power is not None for power, _ in max_limits)
                 else math.inf
             )
             if q_min > q_max:
@@ -870,9 +880,14 @@ class NewtonRaphsonACPF:
         reactive_load_by_bus = np.zeros(len(buses), dtype=np.float64)
         for load in loads:
             index = bus_index[load.bus.number]
-            scale = load.base_power / settings.base_power_mva
-            active_load_by_bus[index] += load.active_power * scale
-            reactive_load_by_bus[index] += load.reactive_power * scale
+            active_load_by_bus[index] += (
+                load.active_power * load.active_power_base / settings.base_power_mva
+            )
+            reactive_load_by_bus[index] += (
+                load.reactive_power
+                * load.reactive_power_base
+                / settings.base_power_mva
+            )
 
         generator_results = tuple(
             ACGeneratorPowerFlowResult(
@@ -921,7 +936,9 @@ class NewtonRaphsonACPF:
         for branch in branches:
             impedance = complex(branch.resistance_pu, branch.reactance_pu)
             series_admittance = 1.0 / impedance
-            charging_admittance = 0.5j * branch.susceptance / base_power_mva
+            charging_admittance = (
+                0.5j * branch.susceptance * branch.susceptance_base / base_power_mva
+            )
             is_transformer = isinstance(branch, Transformer2W)
             tap_ratio = branch.tap_pu if is_transformer else 1.0
             phase_shift = (

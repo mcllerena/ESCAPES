@@ -399,7 +399,9 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
 
             impedance = complex(branch.resistance_pu, branch.reactance_pu)
             series_admittance = 1.0 / impedance
-            charging_admittance = 0.5j * branch.susceptance / base_power_mva
+            charging_admittance = (
+                0.5j * branch.susceptance * branch.susceptance_base / base_power_mva
+            )
             y_ff = (series_admittance + charging_admittance) / tap_ratio**2
             y_ft = -series_admittance / tap_ratio
             y_tf = -series_admittance / tap_ratio

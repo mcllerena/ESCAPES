@@ -7,6 +7,7 @@ from escapes.models.static.control import PowerFlowOption, ProgramConstant
 from escapes.models.static.enums import ACBusTypes, OptionState
 from escapes.models.static.generator import Generator
 from escapes.models.static.load import Load
+from escapes.models.static.named_tuples import MinMax
 from escapes.models.static.topology import (
     AggregationTopology,
     Arc,
@@ -28,6 +29,7 @@ __all__ = [
     "Line",
     "LoadZone",
     "Load",
+    "MinMax",
     "OptionState",
     "PowerFlowOption",
     "ProgramConstant",
