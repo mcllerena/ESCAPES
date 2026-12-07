@@ -1,4 +1,4 @@
-"""Reader for fixed-width ANAREDE PWF files."""
+"""Reader for PWF files (Anarede & Organon)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from escapes.models.static import (
     Transformer2W,
 )
 from escapes.models.static.enums import OptionState
-from escapes.system import PWFSystem
+from escapes.system import PowerFlowCase
 
 _Record = dict[str, Any]
 _PWF_BUS_TYPES = {
@@ -67,7 +67,7 @@ class PWFDocument:
 
 
 class PWFParser:
-    """Parse schema-driven PWF records into a ``PWFSystem``."""
+    """Parse schema-driven PWF records into a ``PowerFlowCase``."""
 
     def __init__(self, schema_path: str | Path | None = None) -> None:
         self._schema_path = Path(schema_path) if schema_path is not None else None
@@ -288,8 +288,8 @@ class PWFParser:
             raise ValueError("implicit decimal point does not match the column span")
         return end - decimal_column
 
-    def parse(self, source: str | Path) -> PWFSystem:
-        """Read a PWF file and convert its AC network into a ``PWFSystem``."""
+    def parse(self, source: str | Path) -> PowerFlowCase:
+        """Read a PWF file and convert its AC network into a ``PowerFlowCase``."""
         path = Path(source)
         document = self.read(path)
         bus_records = document.sections.get("DBAR", ())
@@ -615,7 +615,7 @@ class PWFParser:
             else:
                 components.append(Line(**common))
 
-        system = PWFSystem(name=document.title or path.stem)
+        system = PowerFlowCase(name=document.title or path.stem)
         system.add_components(*components)
         return system
 
@@ -714,6 +714,6 @@ class PWFParser:
         return PWFParser._referenced_bus(abs(bus_number), buses, field, path)
 
 
-def parse_pwf(source: str | Path) -> PWFSystem:
-    """Parse a PWF file into a ``PWFSystem``."""
+def parse_pwf(source: str | Path) -> PowerFlowCase:
+    """Parse a PWF file into a ``PowerFlowCase``."""
     return PWFParser().parse(source)

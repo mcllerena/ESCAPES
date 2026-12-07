@@ -34,3 +34,7 @@ src/escapes.egg-info/
 # Astro documentation build and dependency artifacts.
 docs/.astro/
 docs/node_modules/
+
+# Power flow cases
+tests/data/ntw/caso01_flow.ntw
+tests/data/pwf/caso01_flow.pwf

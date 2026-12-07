@@ -11,10 +11,10 @@ from escapes import load_system
 system = load_system("case.pwf")
 ```
 
-It selects the parser from the file extension. ANAREDE `.pwf` is currently the
-only supported format; its internal parser separates lexical reading from
-model construction: `read()` produces schema-shaped records, while `parse()`
-resolves references and creates a `PWFSystem`.
+It selects the parser from the file extension. PWF and NTW are supported;
+this page describes ANAREDE `.pwf` parsing. Its internal parser separates
+lexical reading from model construction: `read()` produces schema-shaped
+records, while `parse()` resolves references and creates a `PowerFlowCase`.
 
 ## Parsing pipeline
 
@@ -30,7 +30,7 @@ flowchart TD
     G --> H["Resolve BASE and voltage groups"]
     H --> I["Build buses, generators, loads, and branches"]
     I --> J["Validate references and normalize powers"]
-    J --> K["PWFSystem, default unit display: per-unit"]
+    J --> K["PowerFlowCase, default unit display: per-unit"]
 ```
 
 ## Reading records
@@ -71,12 +71,12 @@ Branch resistance and reactance percentages are converted to per-unit values.
 Generator, load, branch-susceptance, and rating values are normalized using the
 PWF `DCTE.BASE` value, or the configured default when `BASE` is absent.
 
-The parser assembles components into `PWFSystem`, whose default display mode is
+The parser assembles components into `PowerFlowCase`, whose default display mode is
 per-unit. Unit display can be changed to natural units without changing the
 stored per-unit model values; see [system models](./system-model/).
 
 ## Supported boundary
 
 `load_system()` is the public system-loading API. PWF parser classes and
-functions are implementation details; other file-format modules are not yet
-supported ingestion paths.
+functions are implementation details; NTW is also supported through the same
+format-neutral `PowerFlowCase` model.

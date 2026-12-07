@@ -3,9 +3,12 @@ title: System models and units
 description: Component relationships, unit storage, settings, and solver outputs.
 ---
 
-PWF parsing produces an [`infrasys.System`](https://github.com/NREL/infrasys)
-subclass named `PWFSystem`. The system owns typed ESCAPES components and
-provides a single context for querying buses, generators, loads, and branches.
+PWF and NTW parsing produce the format-neutral `PowerFlowCase`, an
+[`infrasys.System`](https://github.com/NREL/infrasys) subclass. It owns typed
+ESCAPES components and provides a single context for querying buses, generators,
+loads, and branches. Both parsers produce this same type because their
+format-specific details are either represented by components or retained in
+component metadata.
 The component definitions are under
 [`src/escapes/models/static`](https://github.com/mcllerena/ESCAPES/tree/main/src/escapes/models/static).
 
@@ -22,9 +25,9 @@ The component definitions are under
 | `PowerFlowOption` | Activated/deactivated PWF `DOPC` option |
 
 Generators and loads reference their owning bus directly. Lines and
-transformers reference both terminal buses. `PWFSystem.add_components()` adds
-these objects to the common system rather than copying the relationships into
-separate solver-only structures.
+transformers reference both terminal buses. `PowerFlowCase.add_components()`
+adds these objects to the common system rather than copying the relationships
+into separate solver-only structures.
 
 ## Per-unit storage and display
 
@@ -33,7 +36,7 @@ physical powers are divided by the case MVA base during parsing. Model fields
 use `r2x_core.Unit` metadata to associate those scalars with their bases, so the
 same stored value can be displayed in per-unit or natural units.
 
-`PWFSystem.units` defaults to `UnitSystem.PER_UNIT`. Setting it to
+`PowerFlowCase.units` defaults to `UnitSystem.PER_UNIT`. Setting it to
 `UnitSystem.NATURAL_UNITS` changes display formatting (for example p.u. active
 power to MW); it does not rewrite component values. `DEVICE_BASE` is also
 available for unit-aware fields that have a device base.

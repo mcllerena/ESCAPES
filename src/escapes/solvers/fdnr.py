@@ -27,7 +27,7 @@ from escapes.solvers.nr import (
     PowerFlowConvergenceError,
     PowerFlowError,
 )
-from escapes.system import PWFSystem
+from escapes.system import PowerFlowCase
 
 FloatArray = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
@@ -53,14 +53,19 @@ class FastDecoupledResult(ACPFResult):
 class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
     """Solve an AC power flow using the fast-decoupled Newton-Raphson method.
 
-    The solver uses the same PWF constants, options, tolerances, and result
-    format as :class:`NewtonRaphsonACPF`. Its B' and B'' matrices are formed
-    once and factored through reduced linear solves each cycle.
+    The solver uses the same available case constants, options, tolerances, and
+    result format as :class:`NewtonRaphsonACPF`. Its B' and B'' matrices are
+    formed once and factored through reduced linear solves each cycle.
     """
 
-    def solve(self, system: PWFSystem) -> FastDecoupledResult:
+    def solve(self, system: PowerFlowCase) -> FastDecoupledResult:
         """Solve ``system`` without modifying its input components."""
-        buses = tuple(sorted(system.get_components(ACBus), key=lambda bus: bus.number))
+        buses = tuple(
+            sorted(
+                (bus for bus in system.get_components(ACBus) if bus.available),
+                key=lambda bus: bus.number,
+            )
+        )
         if not buses:
             raise PowerFlowError("the system has no AC buses")
         if len({bus.number for bus in buses}) != len(buses):
@@ -75,14 +80,18 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
         ]
         if len(reference_indices) != 1:
             raise PowerFlowError(
-                "expected exactly one PWF reference bus, "
+                "expected exactly one system reference bus, "
                 f"found {len(reference_indices)}"
             )
 
         settings = self._resolve_settings(system)
         bus_index = {bus.number: index for index, bus in enumerate(buses)}
-        lines = tuple(system.get_components(Line))
-        transformers = tuple(system.get_components(Transformer2W))
+        lines = tuple(line for line in system.get_components(Line) if line.available)
+        transformers = tuple(
+            transformer
+            for transformer in system.get_components(Transformer2W)
+            if transformer.available
+        )
         y_bus = self._build_y_bus(
             buses,
             lines,
@@ -101,8 +110,12 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
             settings.base_power_mva,
         )
 
-        generators = tuple(system.get_components(Generator))
-        loads = tuple(system.get_components(Load))
+        generators = tuple(
+            generator
+            for generator in system.get_components(Generator)
+            if generator.available
+        )
+        loads = tuple(load for load in system.get_components(Load) if load.available)
         p_specified, q_specified, q_load, generators_by_bus = self._specified_power(
             buses,
             generators,

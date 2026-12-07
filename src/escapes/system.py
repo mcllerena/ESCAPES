@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from enum import Enum
-from pathlib import Path
-from typing import TYPE_CHECKING
 
 from infrasys.system import (
     System as InfraSysSystem,
@@ -21,9 +19,6 @@ from r2x_core.units import UnitSystem as R2XUnitSystem
 from r2x_core.units import set_unit_system
 
 from escapes.constants import POWER_FLOW_COMPONENT_TYPES
-
-if TYPE_CHECKING:
-    from infrasys import Component
 
 
 class UnitSystem(str, Enum):
@@ -139,8 +134,8 @@ class SystemInfo(InfraSysSystemInfo):
             _pprint(time_series_table)
 
 
-class PWFSystem(InfraSysSystem):
-    """infrasys ``System`` that retains PWF parser context."""
+class PowerFlowCase(InfraSysSystem):
+    """Format-neutral power-flow case with ESCAPES unit display and summaries."""
 
     def __init__(
         self,
@@ -149,9 +144,6 @@ class PWFSystem(InfraSysSystem):
         **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)
-        self._pwf_source: Path | None = None
-        self._components_by_block: dict[str, list[Component]] = {}
-        self._component_classes: dict[str, type[Component]] = {}
         self.units = units
 
     @property
@@ -162,17 +154,6 @@ class PWFSystem(InfraSysSystem):
     def units(self, value: UnitSystem | str) -> None:
         self._units = UnitSystem(value)
         set_unit_system(_DISPLAY_UNIT_SYSTEMS[self._units])
-
-    def attach_parse_context(
-        self,
-        source: Path,
-        components_by_block: dict[str, list[Component]],
-        component_classes: dict[str, type[Component]],
-    ) -> None:
-        """Retain the parsed records required by in-process numerical models."""
-        self._pwf_source = source
-        self._components_by_block = components_by_block
-        self._component_classes = component_classes
 
     def info(self) -> None:
         SystemInfo(system=self).render()

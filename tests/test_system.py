@@ -1,17 +1,15 @@
 """Tests for the generic ESCAPES system summary."""
 
-from pathlib import Path
-
 import pytest
 
 from escapes.models.static import ACBus, PowerFlowOption, ProgramConstant
-from escapes.system import PWFSystem
+from escapes.system import PowerFlowCase
 
 
 def test_system_info_uses_generic_component_summary(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    system = PWFSystem(name="test")
+    system = PowerFlowCase(name="test")
     system.add_components(ACBus(name="bus-1", number=1))
 
     system.info()
@@ -25,7 +23,7 @@ def test_system_info_uses_generic_component_summary(
 def test_system_info_moves_pwf_configuration_counts_to_system_table(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    system = PWFSystem(name="test")
+    system = PowerFlowCase(name="test")
     system.add_components(
         ACBus(name="bus-1", number=1),
         PowerFlowOption(name="QLIM-1", option="QLIM"),
@@ -47,17 +45,3 @@ def test_system_info_moves_pwf_configuration_counts_to_system_table(
     assert "ACBus" in component_table
     assert len(list(system.get_components(PowerFlowOption))) == 1
     assert len(list(system.get_components(ProgramConstant))) == 1
-
-
-def test_system_retains_pwf_parse_context() -> None:
-    system = PWFSystem(name="test")
-    component = ACBus(name="bus-1", number=1)
-    component_classes = {"DBAR": ACBus}
-
-    system.attach_parse_context(
-        Path("case.pwf"), {"DBAR": [component]}, component_classes
-    )
-
-    assert system._pwf_source == Path("case.pwf")
-    assert system._components_by_block == {"DBAR": [component]}
-    assert system._component_classes == component_classes

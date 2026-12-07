@@ -12,11 +12,7 @@ from escapes.models.static import (
 )
 
 case_path = (
-    Path(__file__).resolve().parents[1]
-    / "tests"
-    / "data"
-    / "pwf"
-    / "d_33nodes_facts.pwf"  # noqa: E501
+    Path(__file__).resolve().parents[1] / "tests" / "data" / "ntw" / "9bus.ntw"  # noqa: E501
 )
 system = load_system(case_path)
 system.info()

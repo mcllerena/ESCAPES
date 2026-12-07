@@ -82,7 +82,7 @@ unknown state variables.
 
 ```mermaid
 flowchart TD
-    A["PWFSystem"] --> B["Resolve BASE, tolerances, and DOPC options"]
+    A["PowerFlowCase"] --> B["Resolve case constants, tolerances, and options"]
     B --> C["Index buses; assemble Ybus and specified P/Q"]
     C --> D["Initialize voltage magnitudes and angles"]
     D --> E["Calculate injections and apply generator Q limits"]

@@ -37,7 +37,7 @@ from escapes.printing import (
     print_iteration_history,
     print_maximum_bus_mismatches,
 )
-from escapes.system import PWFSystem
+from escapes.system import PowerFlowCase
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -56,7 +56,7 @@ class PowerFlowConvergenceError(PowerFlowError):
 
 @dataclass(frozen=True)
 class NewtonRaphsonSettings:
-    """Resolved solver controls, including values read from the PWF case."""
+    """Resolved solver controls, including values read from the input system."""
 
     base_power_mva: float
     max_iterations: int
@@ -144,7 +144,7 @@ class ACPFResult:
 
     @property
     def buses_by_number(self) -> Mapping[int, ACBusPowerFlowResult]:
-        """Return solved bus states indexed by PWF bus number."""
+        """Return solved bus states indexed by network bus number."""
         return {bus.number: bus for bus in self.buses}
 
 
@@ -188,9 +188,14 @@ class NewtonRaphsonACPF:
         self._reactive_tolerance_mvar = reactive_tolerance_mvar
         self._print_iterations = print_iterations
 
-    def solve(self, system: PWFSystem) -> ACPFResult:
+    def solve(self, system: PowerFlowCase) -> ACPFResult:
         """Solve ``system`` without modifying its input components."""
-        buses = tuple(sorted(system.get_components(ACBus), key=lambda bus: bus.number))
+        buses = tuple(
+            sorted(
+                (bus for bus in system.get_components(ACBus) if bus.available),
+                key=lambda bus: bus.number,
+            )
+        )
         if not buses:
             raise PowerFlowError("the system has no AC buses")
         if len({bus.number for bus in buses}) != len(buses):
@@ -205,14 +210,18 @@ class NewtonRaphsonACPF:
         ]
         if len(reference_indices) != 1:
             raise PowerFlowError(
-                "expected exactly one PWF reference bus, "
+                "expected exactly one system reference bus, "
                 f"found {len(reference_indices)}"
             )
 
         settings = self._resolve_settings(system)
         bus_index = {bus.number: index for index, bus in enumerate(buses)}
-        lines = tuple(system.get_components(Line))
-        transformers = tuple(system.get_components(Transformer2W))
+        lines = tuple(line for line in system.get_components(Line) if line.available)
+        transformers = tuple(
+            transformer
+            for transformer in system.get_components(Transformer2W)
+            if transformer.available
+        )
         y_bus = self._build_y_bus(
             buses,
             lines,
@@ -223,8 +232,12 @@ class NewtonRaphsonACPF:
         self._validate_connectivity(
             buses, lines, transformers, bus_index, reference_indices[0]
         )
-        generators = tuple(system.get_components(Generator))
-        loads = tuple(system.get_components(Load))
+        generators = tuple(
+            generator
+            for generator in system.get_components(Generator)
+            if generator.available
+        )
+        loads = tuple(load for load in system.get_components(Load) if load.available)
         p_specified, q_specified, q_load, generators_by_bus = self._specified_power(
             buses,
             generators,
@@ -400,7 +413,7 @@ class NewtonRaphsonACPF:
             "MVAr"
         )
 
-    def _resolve_settings(self, system: PWFSystem) -> NewtonRaphsonSettings:
+    def _resolve_settings(self, system: PowerFlowCase) -> NewtonRaphsonSettings:
         constants = {
             constant.mnemonic.strip().upper(): constant.value
             for constant in system.get_components(ProgramConstant)

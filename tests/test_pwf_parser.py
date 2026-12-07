@@ -17,7 +17,7 @@ from escapes.models.static import (
     Transformer2W,
 )
 from escapes.parsers.static.pwf import PWFDocument, PWFParseError, PWFParser
-from escapes.system import PWFSystem, UnitSystem
+from escapes.system import PowerFlowCase, UnitSystem
 
 _FIXTURES = Path(__file__).parent / "data" / "pwf"
 _FIXTURE_NAMES = [
@@ -33,7 +33,7 @@ def test_parse_nine_bus_case_into_infrasys_components() -> None:
     system = PWFParser().parse(_FIXTURES / "d_9nodes.pwf")
 
     assert isinstance(system, System)
-    assert isinstance(system, PWFSystem)
+    assert isinstance(system, PowerFlowCase)
     assert len(list(system.get_components(ACBus))) == 9
     assert len(list(system.get_components(Generator))) == 2
     assert len(list(system.get_components(Load))) == 5
@@ -241,7 +241,7 @@ def test_per_unit_power_repr_rounds_without_changing_value() -> None:
         min_reactive_power=0.1,
         max_reactive_power=0.2,
     )
-    system = PWFSystem(name="test")
+    system = PowerFlowCase(name="test")
     system.add_components(bus, generator)
 
     assert generator.reactive_power == 0.24480000000000002

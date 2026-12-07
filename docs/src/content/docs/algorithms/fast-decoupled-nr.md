@@ -48,7 +48,7 @@ state-dependent Jacobian rather than re-evaluating it each cycle.
 
 ```mermaid
 flowchart TD
-    A["PWFSystem"] --> B["Resolve shared NR settings"]
+    A["PowerFlowCase"] --> B["Resolve shared NR settings"]
     B --> C["Build Ybus, B-prime, and B-double-prime once"]
     C --> D["Initialize voltage state and evaluate P/Q"]
     D --> E["Apply reactive limits and record initial mismatches"]

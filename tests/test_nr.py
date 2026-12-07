@@ -30,7 +30,7 @@ from escapes.solvers import (
     PowerFlowConvergenceError,
     PowerFlowError,
 )
-from escapes.system import PWFSystem
+from escapes.system import PowerFlowCase
 
 _FIXTURES = Path(__file__).parent / "data" / "pwf"
 _CASE_NAMES = (
@@ -237,7 +237,7 @@ def test_newton_raphson_raises_on_non_convergence() -> None:
 
 
 def test_newton_raphson_rejects_buses_disconnected_from_reference() -> None:
-    system = PWFSystem(name="disconnected")
+    system = PowerFlowCase(name="disconnected")
     system.add_components(
         ACBus(name="reference", number=1, bus_type=ACBusTypes.SLACK),
         ACBus(name="isolated", number=2, bus_type=ACBusTypes.PQ),
