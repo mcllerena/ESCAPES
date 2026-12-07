@@ -1,0 +1,3465 @@
+{
+  "DARE": {
+    "fields": {
+      "area_number": {
+        "column": {
+          "end": 3,
+          "start": 1
+        },
+        "default": "",
+        "description": "Area number, as defined in the Area field of the DBAR execution code.",
+        "unit": null
+      },
+      "maximum_net_interchange": {
+        "column": {
+          "end": 68,
+          "start": 63
+        },
+        "default": 0.0,
+        "description": "Maximum net active power interchange of the area, in MW. Positive values indicate export and negative values indicate import.",
+        "unit": "MW"
+      },
+      "minimum_net_interchange": {
+        "column": {
+          "end": 61,
+          "start": 56
+        },
+        "default": 0.0,
+        "description": "Minimum net active power interchange of the area, in MW. Positive values indicate export and negative values indicate import.",
+        "unit": "MW"
+      },
+      "name": {
+        "column": {
+          "end": 54,
+          "start": 19
+        },
+        "default": "",
+        "description": "Alphanumeric identification of the area.",
+        "unit": null
+      },
+      "net_interchange": {
+        "column": {
+          "end": 13,
+          "start": 8
+        },
+        "default": 0.0,
+        "description": "Net active power interchange of the area, in MW. Positive values indicate export and negative values indicate import.",
+        "unit": "MW"
+      }
+    },
+    "function": "Reading of active power interchange data between areas."
+  },
+  "DBAR": {
+    "fields": {
+      "active_generation": {
+        "column": {
+          "end": 37,
+          "start": 33
+        },
+        "default": 0.0,
+        "description": "Active power generation value at the bus, in MW. This field defines the base operating point over which control actions are executed to maintain the programmed active power exchange between areas. Active power exchange errors between areas are distributed among area generators, based on this value and according to each generator's participation.",
+        "unit": "MW"
+      },
+      "active_load": {
+        "column": {
+          "end": 63,
+          "start": 59
+        },
+        "default": 0.0,
+        "description": "Bus active load value, in MW. In case the load varies with bus voltage magnitude, enter in this field the load value for the voltage specified in the Voltage For Load Definition field.",
+        "unit": "MW"
+      },
+      "angle": {
+        "column": {
+          "end": 32,
+          "start": 29
+        },
+        "default": 0.0,
+        "description": "Initial phase angle of bus voltage, in degrees.",
+        "unit": "deg"
+      },
+      "area": {
+        "column": {
+          "end": 76,
+          "start": 74
+        },
+        "default": 1,
+        "description": "Number of the area to which the bus belongs.",
+        "unit": null
+      },
+      "capacitor_reactor": {
+        "column": {
+          "end": 73,
+          "start": 69
+        },
+        "default": 0.0,
+        "description": "Total reactive power injected at the bus, in MVAr, by capacitor/reactor banks. The value to be filled in this field refers to the reactive power injected at nominal voltage (1.0 p.u.). This value must be positive for capacitors and negative for reactors.",
+        "unit": "MVAr"
+      },
+      "controlled_bus": {
+        "column": {
+          "end": 58,
+          "start": 53
+        },
+        "default": "",
+        "description": "For voltage regulated and reference buses, with specified reactive power limits, this field is for the number of the bus whose voltage magnitude will be controlled. The voltage magnitude value to be maintained is obtained from the Voltage field of the record relative to the bus.",
+        "unit": null
+      },
+      "max_reactive_generation": {
+        "column": {
+          "end": 52,
+          "start": 48
+        },
+        "default": "",
+        "description": "Maximum reactive power generation limit value at the bus, in MVAr.",
+        "unit": "MVAr"
+      },
+      "min_reactive_generation": {
+        "column": {
+          "end": 47,
+          "start": 43
+        },
+        "default": "",
+        "description": "Minimum reactive power generation limit value at the bus, in MVAr.",
+        "unit": "MVAr"
+      },
+      "name": {
+        "column": {
+          "end": 22,
+          "start": 11
+        },
+        "default": "",
+        "description": "Alphanumeric identification of the bus.",
+        "unit": null
+      },
+      "number": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Identification number of AC bus.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "description": "A or 0 - Bus data addition.\nE or 1 - Elimination of bus data.\nM or 2 - Modification of bus data.",
+        "unit": null
+      },
+      "reactive_generation": {
+        "column": {
+          "end": 42,
+          "start": 38
+        },
+        "default": 0.0,
+        "description": "Reactive power generation value at the bus, in MVAr. For load bus this value is fixed. For load bus with voltage limit this value is kept constant, while voltage magnitude remains between specified limits. For voltage regulated and reference buses with specified reactive power generation limits, this field can be left blank.",
+        "unit": "MVAr"
+      },
+      "reactive_load": {
+        "column": {
+          "end": 68,
+          "start": 64
+        },
+        "default": 0.0,
+        "description": "Bus reactive load value, in MVAr. In case the load varies with bus voltage magnitude, enter in this field the load value for the voltage specified in the Voltage For Load Definition field.",
+        "unit": "MVAr"
+      },
+      "state": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "L",
+        "description": "L - Bus in service (connected/ligado) \nD - Bus out of service (disconnected/desligado)",
+        "unit": null
+      },
+      "type": {
+        "column": {
+          "end": 8,
+          "start": 8
+        },
+        "default": 0,
+        "description": "0 - Load bus (PQ - Fixed active and reactive power injections).\n1 - Voltage regulated bus (PV - Fixed active power injection and voltage magnitude).\n2 - Reference bus (V - Fixed voltage magnitude and phase angle).\n3 - Load bus with voltage limits (PQ - Fixed active and reactive power injections while voltage magnitude remains within limit values).",
+        "unit": null
+      },
+      "visualization_mode": {
+        "column": {
+          "end": 81,
+          "start": 81
+        },
+        "default": 0,
+        "description": "Enter in this field the AC bus visualization mode in the single-line diagram:\n0 - normal bus.\n1 - midpoint bus.\n2 - auxiliary bus.",
+        "unit": null
+      },
+      "voltage": {
+        "column": {
+          "end": 28,
+          "start": 25
+        },
+        "default": 1.0,
+        "description": "Initial value of voltage magnitude, in p.u. For voltage controlled bus, remotely or not, by reactive power generation or transformer tap variation, this field must be filled with the voltage magnitude value to be kept constant. Implicit decimal point between columns 25 and 26.",
+        "unit": "pu"
+      },
+      "voltage_base_group": {
+        "column": {
+          "end": 10,
+          "start": 9
+        },
+        "default": "0",
+        "description": "Voltage Base Group identifier to which the AC bus belongs, composed of up to two characters of digit type (0 to 9) or character (A to Z), as defined in the DGBT Execution Code. The values associated with Voltage Base Groups are defined in the DGBT execution code. Groups that are not defined will have a value equal to 1 kV.",
+        "unit": null
+      },
+      "voltage_for_load_definition": {
+        "column": {
+          "end": 80,
+          "start": 77
+        },
+        "default": 1.0,
+        "description": "Enter in this field the p.u. voltage value for which the active and reactive load portions defined in the Active Load and Reactive Load fields, respectively, were measured. Implicit decimal point between columns 77 and 78.",
+        "unit": "pu"
+      },
+      "voltage_limit_group": {
+        "column": {
+          "end": 24,
+          "start": 23
+        },
+        "default": 0,
+        "description": "Voltage Limit Group identifier to which the AC bus belongs, composed of up to two characters of digit type (0 to 9) or character (A to Z), as defined in the DGLT Execution Code. The values associated with Voltage Limit Groups are defined in the DGLT Execution Code. Groups that are not defined will have minimum and maximum voltage limit values equal to 0.8 and 1.2 pu, respectively.",
+        "unit": null
+      }
+    },
+    "function": "Reading of AC buses."
+  },
+  "DBSH": {
+    "bank_fields": {
+      "bank_number": {
+        "column": {
+          "end": 2,
+          "start": 1
+        },
+        "default": "",
+        "description": "Identification number of the capacitor and/or reactor group or bank. One bus may have one or more groups or banks, and each group may consist of one or more equal switching stages.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 5,
+          "start": 5
+        },
+        "default": "A",
+        "description": "A or 0 - group or bank data addition. E or 1 - group or bank data elimination. M or 2 - group or bank data modification.",
+        "unit": null
+      },
+      "reactive_power_per_unit": {
+        "column": {
+          "end": 22,
+          "start": 17
+        },
+        "default": "",
+        "description": "Total reactive power injected at the bus by one unit or stage of the capacitor/reactor group, in MVAr at nominal voltage (1.0 p.u.). Positive values represent capacitors and negative values represent reactors.",
+        "unit": "MVAr"
+      },
+      "state": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "L",
+        "description": "L if the group or bank is in operation. D if the group or bank is out of operation.",
+        "unit": null
+      },
+      "total_units": {
+        "column": {
+          "end": 11,
+          "start": 9
+        },
+        "default": "",
+        "description": "Total number of equal units or stages that compose the capacitor/reactor group or bank. The maximum number of units allowed per bus is six.",
+        "unit": null
+      },
+      "units_in_operation": {
+        "column": {
+          "end": 15,
+          "start": 13
+        },
+        "default": "Capacitor/Reactor units",
+        "description": "Number of equal units or stages of the capacitor/reactor group or bank that are effectively in operation.",
+        "unit": null
+      }
+    },
+    "fields": {
+      "clear_dbar_data": {
+        "column": {
+          "end": 45,
+          "start": 45
+        },
+        "default": "N",
+        "description": "S if the value informed in the DBAR Capacitor/Reactor field must be cleared. Otherwise the DBAR value is preserved.",
+        "unit": null
+      },
+      "control_mode": {
+        "column": {
+          "end": 18,
+          "start": 18
+        },
+        "default": "C",
+        "description": "Automatic bank switching control mode: C for continuous control, D for discrete control, or F for fixed control.",
+        "unit": null
+      },
+      "control_type": {
+        "column": {
+          "end": 43,
+          "start": 43
+        },
+        "default": "C",
+        "description": "Voltage control type: C if control is performed by the center of the voltage range, or L if control is performed by the violated limit of the voltage range.",
+        "unit": null
+      },
+      "controlled_bus": {
+        "column": {
+          "end": 34,
+          "start": 30
+        },
+        "default": "From Bus",
+        "description": "Bus number whose voltage magnitude is controlled by automatic switching of the individualized capacitor and/or reactor banks connected to the terminal bus. The controlled voltage depends on the voltage range and the selected control type.",
+        "unit": null
+      },
+      "dbsh_circuit": {
+        "column": {
+          "end": 16,
+          "start": 15
+        },
+        "default": 1,
+        "description": "Identification number of the parallel AC circuit when the individualized capacitor/reactor bank is connected to a transmission line.",
+        "unit": null
+      },
+      "extremity_bus": {
+        "column": {
+          "end": 51,
+          "start": 47
+        },
+        "default": "",
+        "description": "Bus number corresponding to the circuit extremity where the shunt capacitor/reactor bank is installed.",
+        "unit": null
+      },
+      "from_bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Bus identification number to which the shunt capacitor/reactor bank is connected, or one terminal of the circuit to which the line bank is connected.",
+        "unit": null
+      },
+      "initial_reactive_injection": {
+        "column": {
+          "end": 41,
+          "start": 36
+        },
+        "default": 0.0,
+        "description": "Initial total reactive power injection at the terminal bus, in MVAr, due to the set of capacitor and/or reactor banks connected to the bus. When Control Mode is F, this value represents the effective fixed injection at the bus.",
+        "unit": "MVAr"
+      },
+      "maximum_voltage": {
+        "column": {
+          "end": 28,
+          "start": 25
+        },
+        "default": "DGLT maximum voltage limit",
+        "description": "Maximum voltage limit of the control range that determines automatic bank switching action. If this field is blank, the maximum voltage is taken from the voltage limit group to which the bus belongs. Implicit decimal point between columns 25 and 26.",
+        "unit": null
+      },
+      "minimum_voltage": {
+        "column": {
+          "end": 23,
+          "start": 20
+        },
+        "default": "DGLT minimum voltage limit",
+        "description": "Minimum voltage limit of the control range that determines automatic bank switching action. If this field is blank, the minimum voltage is taken from the voltage limit group to which the bus belongs. Implicit decimal point between columns 20 and 21.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - terminal bus data addition. E or 1 - terminal bus data elimination. M or 2 - terminal bus data modification.",
+        "unit": null
+      },
+      "to_bus": {
+        "column": {
+          "end": 13,
+          "start": 9
+        },
+        "default": "",
+        "description": "Bus number of the other circuit terminal for line capacitor/reactor banks. Not used for shunt banks connected directly to an AC bus.",
+        "unit": null
+      }
+    },
+    "function": "Reading of individualized capacitor and/or reactor bank data connected to AC buses or transmission lines. For each terminal bus record, one or more bank records follow, and an FBAN record in columns 1-4 terminates the bank list for that terminal bus."
+  },
+  "DCAI": {
+    "fields": {
+      "active_power": {
+        "column": {
+          "end": 27,
+          "start": 23
+        },
+        "default": 0.0,
+        "description": "Active power value of the individualized load group, in MW. If the load varies with bus voltage magnitude, enter the load value for the voltage specified in the Voltage for Load Definition field.",
+        "unit": "MW"
+      },
+      "bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Bus identification number, as defined in the Bus field of the DBAR Execution Code, to which this group of individualized loads is connected.",
+        "unit": null
+      },
+      "group": {
+        "column": {
+          "end": 11,
+          "start": 10
+        },
+        "default": 1,
+        "description": "Identification number of the individualized load group. Multiple groups can be connected to one bus and a group can consist of one or more individualized loads.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - addition of individualized load group data.\nE or 1 - elimination of individualized load group data.\nM or 2 - modification of individualized load group data.",
+        "unit": null
+      },
+      "parameter_a": {
+        "column": {
+          "end": 37,
+          "start": 35
+        },
+        "default": 0.0,
+        "description": "Portion of individualized active load that varies linearly with voltage magnitude, in %.",
+        "unit": "%"
+      },
+      "parameter_b": {
+        "column": {
+          "end": 41,
+          "start": 39
+        },
+        "default": 0.0,
+        "description": "Portion of individualized active load that varies with the square of voltage magnitude, in %.",
+        "unit": "%"
+      },
+      "parameter_c": {
+        "column": {
+          "end": 45,
+          "start": 43
+        },
+        "default": 0.0,
+        "description": "Portion of individualized reactive load that varies linearly with voltage magnitude, in %.",
+        "unit": "%"
+      },
+      "parameter_d": {
+        "column": {
+          "end": 49,
+          "start": 47
+        },
+        "default": 0.0,
+        "description": "Portion of individualized reactive load that varies with the square of voltage magnitude, in %.",
+        "unit": "%"
+      },
+      "reactive_power": {
+        "column": {
+          "end": 33,
+          "start": 29
+        },
+        "default": 0.0,
+        "description": "Reactive power value of the individualized load group, in MVAr. If the load varies with bus voltage magnitude, enter the load value for the voltage specified in the Voltage for Load Definition field.",
+        "unit": "MVAr"
+      },
+      "state": {
+        "column": {
+          "end": 13,
+          "start": 13
+        },
+        "default": "L",
+        "description": "L if the load group is in operation (connected).\nD if the load group is out of operation (disconnected).",
+        "unit": null
+      },
+      "total_units": {
+        "column": {
+          "end": 17,
+          "start": 15
+        },
+        "default": 1,
+        "description": "Total number of equal units that compose the individualized load group. This serves as memory of the total number of units or stages in the group.",
+        "unit": null
+      },
+      "units_in_operation": {
+        "column": {
+          "end": 21,
+          "start": 19
+        },
+        "default": 1,
+        "description": "Number of equal units or stages that compose the individualized load group that are effectively in operation.",
+        "unit": null
+      },
+      "voltage_for_load_definition": {
+        "column": {
+          "end": 60,
+          "start": 57
+        },
+        "default": 1.0,
+        "description": "Voltage value in p.u. for which the active and reactive load portions defined in Active Power and Reactive Power fields were measured. Implicit decimal point between columns 57 and 58.",
+        "unit": "pu"
+      },
+      "voltage_limit": {
+        "column": {
+          "end": 55,
+          "start": 51
+        },
+        "default": 0.0,
+        "description": "Voltage value below which the constant power portion of functional individualized loads is modeled as constant impedance, in %.",
+        "unit": "%"
+      }
+    },
+    "function": "Reading of individualized load parameters. This code allows defining groups of individualized loads connected to buses, where each group can consist of multiple identical units with voltage-dependent characteristics."
+  },
+  "DCBA": {
+    "fields": {
+      "dc_link_number": {
+        "column": {
+          "end": 75,
+          "start": 72
+        },
+        "default": 0,
+        "description": "DC link number, as defined in the Number field of the DELO execution code. All buses of the same pole or bipole must belong to the same DC link.",
+        "unit": null
+      },
+      "ground_electrode_resistance": {
+        "column": {
+          "end": 71,
+          "start": 67
+        },
+        "default": 1.0,
+        "description": "Ground electrode resistance, in ohms, for a neutral bus. This field must not be filled for positive- or negative-polarity buses.",
+        "unit": "ohm"
+      },
+      "name": {
+        "column": {
+          "end": 21,
+          "start": 10
+        },
+        "default": "",
+        "description": "Alphanumeric identification of the DC bus.",
+        "unit": null
+      },
+      "number": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "DC bus identification number.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "A",
+        "description": "A or 0 - DC bus data addition. M or 2 - DC bus data modification.",
+        "unit": null
+      },
+      "polarity": {
+        "column": {
+          "end": 9,
+          "start": 9
+        },
+        "default": "0",
+        "description": "+ indicates that the bus belongs to the positive pole. - indicates that the bus belongs to the negative pole. 0 indicates a neutral bus.",
+        "unit": null
+      },
+      "type": {
+        "column": {
+          "end": 8,
+          "start": 8
+        },
+        "default": 0,
+        "description": "0 - bus without specified voltage. 1 - bus with specified voltage, used as a reference bus. One type-1 bus must be specified for each pole of each DC link.",
+        "unit": null
+      },
+      "voltage": {
+        "column": {
+          "end": 28,
+          "start": 24
+        },
+        "default": "",
+        "description": "Initial voltage magnitude of the DC bus, in kV. For type-1 buses this field contains the voltage value to be held constant.",
+        "unit": "kV"
+      },
+      "voltage_limit_group": {
+        "column": {
+          "end": 23,
+          "start": 22
+        },
+        "default": 0,
+        "description": "Voltage limit group identifier associated with the DC bus.",
+        "unit": null
+      }
+    },
+    "function": "Reading of DC bus data."
+  },
+  "DCCV": {
+    "fields": {
+      "converter_angle": {
+        "column": {
+          "end": 34,
+          "start": 30
+        },
+        "default": 0.0,
+        "description": "Desired firing angle for a rectifier, extinction angle for a conventional inverter, or commutation margin for a CCC inverter, in degrees.",
+        "unit": "deg"
+      },
+      "converter_control_type": {
+        "column": {
+          "end": 10,
+          "start": 10
+        },
+        "default": "",
+        "description": "Converter control type: C for constant-current control, or P for constant-power control.",
+        "unit": null
+      },
+      "current_margin": {
+        "column": {
+          "end": 22,
+          "start": 18
+        },
+        "default": 10.0,
+        "description": "Inverter current margin, in percent of the nominal current defined in the DCNV Current field. This field is not considered for rectifiers.",
+        "unit": "%"
+      },
+      "dc_voltage_minimum_for_power_control": {
+        "column": {
+          "end": 66,
+          "start": 63
+        },
+        "default": 0.0,
+        "description": "Minimum DC voltage, in p.u., below which a converter in power control changes to current control. Implicit decimal point between columns 63 and 64.",
+        "unit": "pu"
+      },
+      "inverter_control_mode": {
+        "column": {
+          "end": 9,
+          "start": 9
+        },
+        "default": "",
+        "description": "Inverter control mode for CCC inverters: G for gamma control, or T for AC interface bus voltage control.",
+        "unit": null
+      },
+      "maximum_converter_angle": {
+        "column": {
+          "end": 46,
+          "start": 42
+        },
+        "default": 0.0,
+        "description": "Maximum firing angle for a rectifier, extinction angle for a conventional inverter, or commutation margin for a CCC inverter, in degrees.",
+        "unit": "deg"
+      },
+      "maximum_overcurrent": {
+        "column": {
+          "end": 28,
+          "start": 24
+        },
+        "default": 9999.0,
+        "description": "Maximum overcurrent allowed for the converter, in percent of the nominal current defined in the DCNV Current field. This field is not considered for rectifiers.",
+        "unit": "%"
+      },
+      "maximum_transformer_tap": {
+        "column": {
+          "end": 58,
+          "start": 54
+        },
+        "default": "",
+        "description": "Maximum tap value of the converter transformer.",
+        "unit": null
+      },
+      "minimum_converter_angle": {
+        "column": {
+          "end": 40,
+          "start": 36
+        },
+        "default": 0.0,
+        "description": "Minimum firing angle for a rectifier, extinction angle for a conventional inverter, or commutation margin for a CCC inverter, in degrees.",
+        "unit": "deg"
+      },
+      "minimum_transformer_tap": {
+        "column": {
+          "end": 52,
+          "start": 48
+        },
+        "default": "",
+        "description": "Minimum tap value of the converter transformer.",
+        "unit": null
+      },
+      "number": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "Converter identification number, as defined in the Number field of the DCNV execution code.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "A",
+        "description": "A or 0 - converter control data addition. E or 1 - converter control data elimination. M or 2 - converter control data modification.",
+        "unit": null
+      },
+      "slack": {
+        "column": {
+          "end": 8,
+          "start": 8
+        },
+        "default": "N",
+        "description": "F for a slack converter, or N for a normal converter. One slack converter must be specified for each pole of the DC link.",
+        "unit": null
+      },
+      "specified_value": {
+        "column": {
+          "end": 16,
+          "start": 12
+        },
+        "default": "",
+        "description": "Specified converter control value, in A for current control or MW for power control.",
+        "unit": {"by": "converter_control_type", "values": {"C": "A", "P": "MW"}}
+      },
+      "tap_himvar_mode": {
+        "column": {
+          "end": 72,
+          "start": 68
+        },
+        "default": "",
+        "description": "Converter transformer tap used when the DC link operates in HiMVAr Consumption mode, as defined in the DELO HiMVAr Mode field.",
+        "unit": null
+      },
+      "tap_reduced_voltage_mode": {
+        "column": {
+          "end": 78,
+          "start": 74
+        },
+        "default": "Maximum transformer tap minus one step, or 1.0 when the tap step is not available",
+        "description": "Converter transformer tap used when the DC link operates in reduced-voltage mode.",
+        "unit": null
+      },
+      "transformer_tap_steps": {
+        "column": {
+          "end": 61,
+          "start": 60
+        },
+        "default": "Infinity",
+        "description": "Number of converter transformer tap steps. The tap step is calculated by dividing the difference between maximum and minimum transformer taps by this number of steps.",
+        "unit": null
+      }
+    },
+    "function": "Reading of AC-DC converter control data."
+  },
+  "DCER": {
+    "fields": {
+      "bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Bus Number as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "control_mode": {
+        "column": {
+          "end": 44,
+          "start": 44
+        },
+        "default": "I",
+        "description": "P \u2013 Control by power generated by the SVC.\nI \u2013 Control by current injected by the SVC.",
+        "unit": null
+      },
+      "controlled_bus": {
+        "column": {
+          "end": 19,
+          "start": 15
+        },
+        "default": "",
+        "description": "Bus Number as defined in the Number field of the DBAR Execution Code whose voltage will be controlled by the value defined in the Voltage field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "group": {
+        "column": {
+          "end": 10,
+          "start": 9
+        },
+        "default": "",
+        "description": "Identification number of the static reactive compensator group. One or more SVC groups can be connected to a bus and a group can be composed of one or more static compensators.",
+        "unit": null
+      },
+      "max_reactive_generation": {
+        "column": {
+          "end": 42,
+          "start": 38
+        },
+        "default": "",
+        "description": "Maximum reactive power generation limit value, in Mvar, that defines the limits of the linear part of the Static Reactive Compensator model control curve.",
+        "unit": "MVAr"
+      },
+      "min_reactive_generation": {
+        "column": {
+          "end": 37,
+          "start": 33
+        },
+        "default": "",
+        "description": "Minimum reactive power generation limit value, in Mvar, that defines the limits of the linear part of the Static Reactive Compensator model control curve.",
+        "unit": "MVAr"
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - static reactive compensator data addition.\nE or 1 - static reactive compensator data elimination.\nM or 2 - static reactive compensator data modification.",
+        "unit": null
+      },
+      "reactive_generation": {
+        "column": {
+          "end": 32,
+          "start": 28
+        },
+        "default": "",
+        "description": "Current reactive power generation value.",
+        "unit": null
+      },
+      "slope": {
+        "column": {
+          "end": 26,
+          "start": 21
+        },
+        "default": "",
+        "description": "Slope value of the line that defines the linear part of the Static Reactive Compensator model control curve, in %.",
+        "unit": "%"
+      },
+      "state": {
+        "column": {
+          "end": 46,
+          "start": 46
+        },
+        "default": "L",
+        "description": "L if the compensator group is in operation (connected).\nD if the compensator group is out of operation (disconnected).",
+        "unit": null
+      },
+      "units": {
+        "column": {
+          "end": 13,
+          "start": 12
+        },
+        "default": "",
+        "description": "Number of equal units that compose the SVC group.",
+        "unit": null
+      }
+    },
+    "function": "Reading of static reactive compensator data."
+  },
+  "DCLI": {
+    "fields": {
+      "capacity": {
+        "column": {
+          "end": 64,
+          "start": 61
+        },
+        "default": 9999,
+        "description": "DC line loading capacity, in MW, for flow monitoring purposes.",
+        "unit": "MW"
+      },
+      "dcli_circuit": {
+        "column": {
+          "end": 14,
+          "start": 13
+        },
+        "default": "",
+        "description": "Identification number of the parallel DC line.",
+        "unit": null
+      },
+      "from_bus": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "Number of the DC bus at one end of the DC line, as defined in the Number field of the DCBA execution code.",
+        "unit": null
+      },
+      "inductance": {
+        "column": {
+          "end": 29,
+          "start": 24
+        },
+        "default": 0.0,
+        "description": "DC line inductance, in mH.",
+        "unit": "mH"
+      },
+      "operation": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "A",
+        "description": "A or 0 - DC line data addition. M or 2 - DC line data modification.",
+        "unit": null
+      },
+      "owner": {
+        "column": {
+          "end": 16,
+          "start": 16
+        },
+        "default": "",
+        "description": "Owner flag. This field is not used in this version.",
+        "unit": null
+      },
+      "resistance": {
+        "column": {
+          "end": 23,
+          "start": 18
+        },
+        "default": "",
+        "description": "DC line resistance, in ohms.",
+        "unit": "ohm"
+      },
+      "to_bus": {
+        "column": {
+          "end": 12,
+          "start": 9
+        },
+        "default": "",
+        "description": "Number of the DC bus at the other end of the DC line, as defined in the Number field of the DCBA execution code.",
+        "unit": null
+      }
+    },
+    "function": "Reading of DC line data."
+  },
+  "DCNV": {
+    "fields": {
+      "ac_bus": {
+        "column": {
+          "end": 12,
+          "start": 8
+        },
+        "default": "",
+        "description": "AC bus number to which the converter is connected, as defined in the Number field of the DBAR execution code.",
+        "unit": null
+      },
+      "ccc_capacitance": {
+        "column": {
+          "end": 68,
+          "start": 64
+        },
+        "default": 0.0,
+        "description": "CCC capacitance, in microfarads.",
+        "unit": "uF"
+      },
+      "commutation_reactance": {
+        "column": {
+          "end": 38,
+          "start": 34
+        },
+        "default": "",
+        "description": "Commutation reactance per six-pulse bridge, in percent on the converter transformer power base.",
+        "unit": "%"
+      },
+      "current": {
+        "column": {
+          "end": 32,
+          "start": 28
+        },
+        "default": "",
+        "description": "Nominal converter current, in A.",
+        "unit": "A"
+      },
+      "dc_bus": {
+        "column": {
+          "end": 17,
+          "start": 14
+        },
+        "default": "",
+        "description": "DC bus number to which the converter is connected, as defined in the Number field of the DCBA execution code.",
+        "unit": null
+      },
+      "frequency": {
+        "column": {
+          "end": 71,
+          "start": 70
+        },
+        "default": 60,
+        "description": "Frequency, in Hz, of the AC system to which the CCC is connected.",
+        "unit": "Hz"
+      },
+      "mode": {
+        "column": {
+          "end": 24,
+          "start": 24
+        },
+        "default": "",
+        "description": "Converter operating mode: R for rectifier, or I for inverter.",
+        "unit": null
+      },
+      "neutral_bus": {
+        "column": {
+          "end": 22,
+          "start": 19
+        },
+        "default": "",
+        "description": "Neutral DC bus number to which the converter is connected, as defined in the Number field of the DCBA execution code.",
+        "unit": null
+      },
+      "number": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "Converter identification number.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "A",
+        "description": "A or 0 - converter data addition. M or 2 - converter data modification.",
+        "unit": null
+      },
+      "reactor_inductance": {
+        "column": {
+          "end": 62,
+          "start": 58
+        },
+        "default": 0.0,
+        "description": "Smoothing reactor inductance, in mH.",
+        "unit": "mH"
+      },
+      "reactor_resistance": {
+        "column": {
+          "end": 56,
+          "start": 52
+        },
+        "default": "",
+        "description": "Smoothing reactor resistance, in ohms.",
+        "unit": "ohm"
+      },
+      "secondary_voltage": {
+        "column": {
+          "end": 44,
+          "start": 40
+        },
+        "default": "",
+        "description": "Line-to-line base voltage of the secondary side of the six-pulse bridge converter transformer, in kV.",
+        "unit": "kV"
+      },
+      "six_pulse_bridges": {
+        "column": {
+          "end": 26,
+          "start": 26
+        },
+        "default": "",
+        "description": "Number of six-pulse converter bridges.",
+        "unit": null
+      },
+      "transformer_power": {
+        "column": {
+          "end": 50,
+          "start": 46
+        },
+        "default": "",
+        "description": "Power base of the six-pulse bridge converter transformer, in MVA.",
+        "unit": "MVA"
+      }
+    },
+    "function": "Reading of AC-DC converter data."
+  },
+  "DCSC": {
+    "fields": {
+      "bypass": {
+        "column": {
+          "end": 19,
+          "start": 19
+        },
+        "default": "D",
+        "description": "L if the bypass switch is closed (connected).\nD if the bypass switch is open (disconnected).",
+        "unit": null
+      },
+      "control_mode": {
+        "column": {
+          "end": 44,
+          "start": 44
+        },
+        "default": "X",
+        "description": "P - Constant power. The specified value for active power flow in the circuit is maintained while CSC reactance values remain within limits.\nI - Constant current. The specified value for current magnitude in the circuit is maintained while CSC reactance values remain within limits.\nX - Constant reactance. The CSC does not act and reactance is fixed at the specified value.",
+        "unit": null
+      },
+      "dcsc_capacity": {
+        "column": {
+          "end": 64,
+          "start": 60
+        },
+        "default": 9999.0,
+        "description": "CSC nominal capacity, in MVA.",
+        "unit": "MVA"
+      },
+      "dcsc_circuit": {
+        "column": {
+          "end": 16,
+          "start": 15
+        },
+        "default": "",
+        "description": "Identification number of the parallel AC circuit.",
+        "unit": null
+      },
+      "from_bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Number of the bus at one end of the CSC as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "initial_reactance": {
+        "column": {
+          "end": 43,
+          "start": 38
+        },
+        "default": "",
+        "description": "Initial value of CSC reactance, in %.",
+        "unit": "%"
+      },
+      "max_reactance": {
+        "column": {
+          "end": 37,
+          "start": 32
+        },
+        "default": 9999.0,
+        "description": "Maximum value of CSC reactance, in %.",
+        "unit": "%"
+      },
+      "measurement_terminal": {
+        "column": {
+          "end": 57,
+          "start": 53
+        },
+        "default": "",
+        "description": "Number of the CSC terminal bus at which power or current is measured, as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "min_reactance": {
+        "column": {
+          "end": 31,
+          "start": 26
+        },
+        "default": -9999.0,
+        "description": "Minimum value of CSC reactance, in %.",
+        "unit": "%"
+      },
+      "number_of_stages": {
+        "column": {
+          "end": 60,
+          "start": 58
+        },
+        "default": "",
+        "description": "Number of stages of the discrete CSC (TSSC - Thyristor Switched Series Capacitor). The default value is for CSC operating in continuous mode (TCSC - Thyristor Controlled Series Capacitor).",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - CSC data addition.\nE or 1 - CSC data elimination.\nM or 2 - CSC data modification.",
+        "unit": null
+      },
+      "owner": {
+        "column": {
+          "end": 18,
+          "start": 18
+        },
+        "default": "F",
+        "description": "F if the circuit belongs to the area of the bus defined in the From Bus field.\nT if the circuit belongs to the area of the bus defined in the To Bus field.",
+        "unit": null
+      },
+      "specified_value": {
+        "column": {
+          "end": 51,
+          "start": 46
+        },
+        "default": "",
+        "description": "Active Power Flow in the CSC, in MW, if the specified control mode is Constant Power (P), or; CSC Current Magnitude, in pu, if the specified control mode is Constant Current (I), or; CSC Reactance, in %, if the specified control mode is Constant Reactance (X).",
+        "unit": {"by": "control_mode", "values": {"P": "MW", "I": "pu", "X": "%"}}
+      },
+      "state": {
+        "column": {
+          "end": 17,
+          "start": 17
+        },
+        "default": "L",
+        "description": "L if the circuit is in operation (connected).\nD if the circuit is out of operation (disconnected).",
+        "unit": null
+      },
+      "to_bus": {
+        "column": {
+          "end": 14,
+          "start": 10
+        },
+        "default": "",
+        "description": "Number of the bus at the other end of the CSC as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      }
+    },
+    "function": "Reading of CSC (Controllable Series Compensator) data."
+  },
+  "DCTE": {
+    "constants": {
+      "ACIT": "Maximum number of iterations in the AC power-flow solution.",
+      "APAS": "Continuation power-flow loading point from which parametrized step size is accelerated, in percent of maximum loading.",
+      "ASDC": "Maximum firing/extinction angle correction of the DC link converter during solution.",
+      "ASTP": "Maximum voltage phase-angle correction during the solution process, in radians.",
+      "BASE": "AC system power base, in MVA.",
+      "BFPO": "Minimum reactive power injection of a shunt bank allocated by Flupot, in MVAr.",
+      "CPAR": "Stopping point of the parametrized continuation power flow, in percent of maximum loading.",
+      "CSTP": "Maximum CSC susceptance correction during the solution process, in percent.",
+      "DASE": "Default DC system power base, in MW.",
+      "DCIT": "Maximum number of iterations in the DC power-flow solution.",
+      "DMAX": "Maximum consecutive applications of the FDIV division factor in continuation power flow.",
+      "EXST": "Active-power interchange control application tolerance.",
+      "FDIV": "Automatic load increment reduction factor when continuation power flow has no solution.",
+      "HIST": "Number of case records stored in ANAREDE format.",
+      "ICIT": "Maximum number of power-flow solutions during continuation power flow.",
+      "ICMN": "Minimum automatic load increment and parametrization threshold when PARM is active.",
+      "ICMV": "Initial step size when the continuation parameter changes from loading to voltage magnitude.",
+      "LCRT": "Maximum report lines per page on logical unit 6.",
+      "LFCV": "Fast-decoupled iterations before switching to Newton-Raphson.",
+      "LFIT": "Maximum iterations in the AC-DC interface solution.",
+      "LFLP": "Maximum active-power redispatch iterations.",
+      "LFPO": "Power-flow option tolerance constant.",
+      "LPIT": "Maximum iterations of the linear programming problem.",
+      "LPRT": "Maximum report lines per page on logical unit 4.",
+      "NDIR": "Number of directions used while building the security region.",
+      "PDIT": "Number of iterations used in loss estimation for the linearized load-flow model.",
+      "PGER": "Percentage of internal-system active generation removed to calculate active-power flow variations in external-system circuits.",
+      "QLST": "Reactive-power error tolerance for reactive generation limit control.",
+      "STIR": "Division factor for the current active-generation transfer step when a violation occurs while building the security region.",
+      "STTR": "Active-generation transfer step used while building the security region.",
+      "TADC": "Tolerance for converter firing/extinction angle limits.",
+      "TBPA": "Tolerance for active-power redistribution error in generation/load contingencies.",
+      "TEPA": "Active-power mismatch convergence tolerance at the bus, in MW.",
+      "TEPR": "Reactive-power mismatch convergence tolerance at the bus, in MVAr.",
+      "TETP": "Active-power interchange error tolerance between areas, in MW.",
+      "TLMF": "Load-flow limit monitoring factor constant.",
+      "TLMG": "Load-flow generation limit monitoring factor constant.",
+      "TLMT": "Load-flow voltage limit monitoring factor constant.",
+      "TLPP": "Circuit loading capacity tolerance, in percent.",
+      "TLPQ": "Unused in this version.",
+      "TLPR": "Reactive generation limit tolerance, in MVAr.",
+      "TLPV": "Unused in this version.",
+      "TLSI": "Tolerance for the inverted sensitivity report used to determine buses with inverted dQ/dV sensitivity.",
+      "TLTC": "Transformer tap limit tolerance, in percent.",
+      "TLVC": "Controlled voltage tolerance, in percent.",
+      "TRPT": "Percentage of active generation transferred while building the security region.",
+      "TSBA": "Tolerance for small active-power flow variations in external system circuits, in MW.",
+      "TSBZ": "Tolerance for null active-power flow variation detection in external system circuits, in MW.",
+      "TSDC": "Maximum DC link converter tap correction during the solution process.",
+      "TSFR": "Tolerance for physical electrical-network separation detection.",
+      "TSTP": "Number of discrete tap transformer steps.",
+      "TUDC": "DC bus voltage mismatch convergence tolerance, in percent.",
+      "VART": "Voltage variation threshold for automatic monitoring in continuation power flow.",
+      "VAVF": "Flow variation criterion based on nominal loading for complementary network determination.",
+      "VAVT": "Voltage variation criterion for complementary network determination.",
+      "VDVM": "Maximum voltage for automatic case divergence test, in percent.",
+      "VDVN": "Minimum voltage for automatic case divergence test, in percent.",
+      "VFLD": "Voltage below which constant-power functional loads are modeled as constant impedance, in percent.",
+      "VINF": "Variation used to define lower report-band limits for RFXC and RFXS.",
+      "VMVF": "Flow variation criterion for complementary network determination, in MW.",
+      "VPMF": "Flow variation criterion for the simulation network first criterion, in MW.",
+      "VPVF": "Flow variation criterion based on nominal loading for the simulation network first criterion.",
+      "VPVT": "Voltage variation criterion for the simulation network first criterion.",
+      "VSIT": "Maximum iterations for DC bus voltage adjustment.",
+      "VSTP": "Maximum voltage magnitude correction during the solution process, in percent.",
+      "VSUP": "Variation used to define upper report-band limits for RFXC and RFXS.",
+      "VSVF": "Flow variation criterion based on nominal loading for the simulation network second criterion.",
+      "ZMAX": "Impedance limit above which equivalent circuits are neglected, in percent.",
+      "ZMIN": "Minimum AC circuit impedance magnitude, in percent."
+    },
+    "fields": {
+      "mnemonic": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "Constant mnemonic to be modified before execution of codes that use it.",
+        "unit": null
+      },
+      "value": {
+        "column": {
+          "end": 12,
+          "start": 7
+        },
+        "default": 0.0,
+        "description": "New value associated with the DCTE constant mnemonic.",
+        "unit": null
+      }
+    },
+    "function": "Reading and modification of program constants. Records are represented by repeated mnemonic/value pairs."
+  },
+  "DCTR": {
+    "fields": {
+      "curve_id": {
+        "column": {
+          "end": 80,
+          "start": 64
+        },
+        "default": "",
+        "description": "Identifier of the point-curve data associated with the complementary transformer record, when provided.",
+        "unit": null
+      },
+      "dctr_circuit": {
+        "column": {
+          "end": 16,
+          "start": 15
+        },
+        "default": "",
+        "description": "Identification number of the parallel AC circuit.",
+        "unit": null
+      },
+      "from_bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Number of one terminal bus of the circuit, as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "maximum_phase_shift": {
+        "column": {
+          "end": 44,
+          "start": 39
+        },
+        "default": "",
+        "description": "Maximum phase-angle value, in degrees. Implicit decimal point between columns 43 and 44.",
+        "unit": "deg"
+      },
+      "maximum_voltage": {
+        "column": {
+          "end": 26,
+          "start": 23
+        },
+        "default": "",
+        "description": "Maximum voltage magnitude of the controlled bus, in p.u. Implicit decimal point between columns 23 and 24.",
+        "unit": "pu"
+      },
+      "measurement_terminal": {
+        "column": {
+          "end": 59,
+          "start": 55
+        },
+        "default": "From Bus",
+        "description": "Bus where the control variable is measured.",
+        "unit": null
+      },
+      "minimum_phase_shift": {
+        "column": {
+          "end": 37,
+          "start": 32
+        },
+        "default": "",
+        "description": "Minimum phase-angle value, in degrees. Implicit decimal point between columns 36 and 37.",
+        "unit": "deg"
+      },
+      "minimum_voltage": {
+        "column": {
+          "end": 21,
+          "start": 18
+        },
+        "default": "",
+        "description": "Minimum voltage magnitude of the controlled bus, in p.u. Implicit decimal point between columns 18 and 19.",
+        "unit": "pu"
+      },
+      "number_of_taps": {
+        "column": {
+          "end": 62,
+          "start": 61
+        },
+        "default": 99,
+        "description": "Number of phase-shifting transformer tap positions, including minimum and maximum taps. Not implemented in this ANAREDE version according to the manual.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - addition of complementary transformer data. E or 1 - elimination of complementary transformer data. M or 2 - modification of complementary transformer data.",
+        "unit": null
+      },
+      "phase_control_type": {
+        "column": {
+          "end": 46,
+          "start": 46
+        },
+        "default": "F",
+        "description": "F - Fixed. C - Current control. P - Active-power control.",
+        "unit": null
+      },
+      "phase_mode": {
+        "column": {
+          "end": 30,
+          "start": 30
+        },
+        "default": "C",
+        "description": "C - Continuous phase control. D - Discrete phase control.",
+        "unit": null
+      },
+      "specified_value": {
+        "column": {
+          "end": 53,
+          "start": 48
+        },
+        "default": "",
+        "description": "Specified current when Phase Control Type is C, in p.u.; or specified active power when Phase Control Type is P, in MW.",
+        "unit": {"by": "phase_control_type", "values": {"C": "pu", "P": "MW"}}
+      },
+      "to_bus": {
+        "column": {
+          "end": 13,
+          "start": 9
+        },
+        "default": "",
+        "description": "Number of the other terminal bus of the circuit, as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "voltage_control_type": {
+        "column": {
+          "end": 28,
+          "start": 28
+        },
+        "default": "C",
+        "description": "C - Center of voltage band. L - Voltage band limits.",
+        "unit": null
+      }
+    },
+    "function": "Reading of complementary transformer data for LTC transformers with voltage-band control and phase-shifting transformers with automatic phase variation."
+  },
+  "DELO": {
+    "fields": {
+      "himvar_mode": {
+        "column": {
+          "end": 41,
+          "start": 41
+        },
+        "default": "N",
+        "description": "DC link operating mode selector: N for normal operation, or H for HiMVAr Consumption mode.",
+        "unit": null
+      },
+      "name": {
+        "column": {
+          "end": 39,
+          "start": 20
+        },
+        "default": "",
+        "description": "Alphanumeric identification of the DC link name.",
+        "unit": null
+      },
+      "number": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "DC link identification number.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "A",
+        "description": "A or 0 - DC link data addition. M or 2 - DC link data modification.",
+        "unit": null
+      },
+      "power_base": {
+        "column": {
+          "end": 18,
+          "start": 14
+        },
+        "default": "",
+        "description": "DC link power base, in MW.",
+        "unit": "MW"
+      },
+      "state": {
+        "column": {
+          "end": 43,
+          "start": 43
+        },
+        "default": "L",
+        "description": "L if the DC link is in operation. D if the DC link is out of operation.",
+        "unit": null
+      },
+      "voltage": {
+        "column": {
+          "end": 12,
+          "start": 8
+        },
+        "default": "",
+        "description": "Nominal DC link operating voltage, in kV.",
+        "unit": "kV"
+      }
+    },
+    "function": "Reading of DC link data."
+  },
+  "DGBT": {
+    "fields": {
+      "group": {
+        "column": {
+          "end": 2,
+          "start": 1
+        },
+        "default": 0,
+        "description": "Voltage base group identifier, as defined in the Voltage Base Group field of the DBAR execution code.",
+        "unit": null
+      },
+      "voltage": {
+        "column": {
+          "end": 8,
+          "start": 4
+        },
+        "default": 1.0,
+        "description": "Base voltage associated with the group, in kV.",
+        "unit": "kV"
+      }
+    },
+    "function": "Reading of AC bus voltage base group data."
+  },
+  "DGEI": {
+    "fields": {
+      "active_generation": {
+        "column": {
+          "end": 27,
+          "start": 23
+        },
+        "default": 0.0,
+        "description": "Active power generation value for each unit of the group, in MW.",
+        "unit": "MW"
+      },
+      "automatic_mode": {
+        "column": {
+          "end": 8,
+          "start": 8
+        },
+        "default": "N",
+        "description": "S (Yes) makes the program automatically compute the number of dispatched units from the equivalent active power generation defined in the DBAR Execution Code, considering the reactive power capability curve and the active power generation limit of each individualized unit. N (No) makes the program redefine the equivalent dispatch of the generation bus as the product of the number of units in operation by the individualized dispatch.",
+        "unit": null
+      },
+      "bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Bus number, as defined in the Number field of the DBAR Execution Code, to which the individualized generator group is connected.",
+        "unit": null
+      },
+      "direct_axis_reactance": {
+        "column": {
+          "end": 54,
+          "start": 50
+        },
+        "default": 0.0,
+        "description": "Direct-axis reactance of each unit of the group, in %, on the machine base. Optional data for computing the minimum and maximum reactive power generation limits from the capability curve. Implicit decimal point between columns 53 and 54.",
+        "unit": "%"
+      },
+      "group": {
+        "column": {
+          "end": 11,
+          "start": 10
+        },
+        "default": "",
+        "description": "Identification number of the individualized generator group. A bus may have one or more groups connected, and a group may be made up of one or more individualized generators.",
+        "unit": null
+      },
+      "leakage_reactance": {
+        "column": {
+          "end": 64,
+          "start": 60
+        },
+        "default": 0.0,
+        "description": "Leakage reactance of each unit of the group, in %, on the machine base. Optional data for computing the minimum and maximum reactive power generation limits from the capability curve. Implicit decimal point between columns 63 and 64.",
+        "unit": "%"
+      },
+      "maximum_reactive_generation": {
+        "column": {
+          "end": 42,
+          "start": 38
+        },
+        "default": 99999.0,
+        "description": "Maximum reactive power generation limit value for each unit of the group, in Mvar. This value is adopted as the limit when the data required to compute the capability curve are not provided.",
+        "unit": "MVAr"
+      },
+      "mechanical_limit": {
+        "column": {
+          "end": 80,
+          "start": 75
+        },
+        "default": 99999.0,
+        "description": "Mechanical limit of each unit of the group, in MW. Implicit decimal point between columns 77 and 78.",
+        "unit": "MW"
+      },
+      "minimum_power": {
+        "column": {
+          "end": 86,
+          "start": 81
+        },
+        "default": 0.0,
+        "description": "Minimum power of each unit of the group, in MW.",
+        "unit": "MW"
+      },
+      "minimum_reactive_generation": {
+        "column": {
+          "end": 37,
+          "start": 33
+        },
+        "default": -9999.0,
+        "description": "Minimum reactive power generation limit value for each unit of the group, in Mvar. This value is adopted as the limit when the data required to compute the capability curve are not provided.",
+        "unit": "MVAr"
+      },
+      "minimum_units_in_operation": {
+        "column": {
+          "end": 22,
+          "start": 20
+        },
+        "default": 1,
+        "description": "Minimum number of units in operation that make up the individualized generator group.",
+        "unit": null
+      },
+      "nominal_apparent_power": {
+        "column": {
+          "end": 74,
+          "start": 70
+        },
+        "default": 99999.0,
+        "description": "Nominal apparent power in MVA of each unit of the group. Optional data for computing the minimum and maximum reactive power generation limits from the capability curve. Implicit decimal point between columns 72 and 73.",
+        "unit": "MVA"
+      },
+      "nominal_power_factor": {
+        "column": {
+          "end": 69,
+          "start": 66
+        },
+        "default": 1.0,
+        "description": "Nominal power factor of each unit of the group. Optional data for computing the minimum and maximum reactive power generation limits from the capability curve. Implicit decimal point between columns 67 and 68.",
+        "unit": "1"
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - addition of individualized generator group data.\nE or 1 - elimination of individualized generator group data.\nM or 2 - modification of individualized generator group data.",
+        "unit": null
+      },
+      "quadrature_axis_reactance": {
+        "column": {
+          "end": 59,
+          "start": 55
+        },
+        "default": 0.0,
+        "description": "Quadrature-axis reactance of each unit of the group, in %, on the machine base. Optional data for computing the minimum and maximum reactive power generation limits from the capability curve. Implicit decimal point between columns 58 and 59.",
+        "unit": "%"
+      },
+      "reactive_generation": {
+        "column": {
+          "end": 32,
+          "start": 28
+        },
+        "default": 0.0,
+        "description": "Reactive power generation value for each unit of the group, in Mvar.",
+        "unit": "MVAr"
+      },
+      "state": {
+        "column": {
+          "end": 13,
+          "start": 13
+        },
+        "default": "L",
+        "description": "L if the generator group is in operation (on). D if the generator group is out of operation (off).",
+        "unit": null
+      },
+      "step_up_transformer_reactance": {
+        "column": {
+          "end": 48,
+          "start": 43
+        },
+        "default": "",
+        "description": "Step-up transformer reactance value for each unit of the group, in %. This value must be positive. Implicit decimal point between columns 44 and 45.",
+        "unit": "%"
+      },
+      "units": {
+        "column": {
+          "end": 16,
+          "start": 14
+        },
+        "default": 1,
+        "description": "Number of identical units that make up the individualized generator group.",
+        "unit": null
+      },
+      "units_in_operation": {
+        "column": {
+          "end": 19,
+          "start": 17
+        },
+        "default": "",
+        "description": "Number of units in operation that make up the individualized generator group. Defaults to the number of units.",
+        "unit": null
+      },
+      "voltage_droop": {
+        "column": {
+          "end": 91,
+          "start": 87
+        },
+        "default": 0.0,
+        "description": "Speed droop of each unit of the group, in % on the system base.",
+        "unit": "%"
+      }
+    },
+    "function": "Reading of individualized generator group data."
+  },
+  "DGER": {
+    "fields": {
+      "armature_service_factor": {
+        "column": {
+          "end": 44,
+          "start": 41
+        },
+        "default": "",
+        "description": "Armature current service factor, in %",
+        "unit": "%"
+      },
+      "load_angle": {
+        "column": {
+          "end": 54,
+          "start": 51
+        },
+        "default": "",
+        "description": "Maximum load angle (0.0 \u2013 85.0), in degrees.",
+        "unit": "deg"
+      },
+      "machine_reactance": {
+        "column": {
+          "end": 60,
+          "start": 56
+        },
+        "default": "",
+        "description": "Machine Reactance, in %.",
+        "unit": "%"
+      },
+      "max_active_generation": {
+        "column": {
+          "end": 21,
+          "start": 16
+        },
+        "default": 99999.0,
+        "description": "Maximum active power generation limit value at the bus, in MW.",
+        "unit": "MW"
+      },
+      "min_active_generation": {
+        "column": {
+          "end": 14,
+          "start": 9
+        },
+        "default": 0.0,
+        "description": "Minimum active power generation limit value at the bus, in MW.",
+        "unit": "MW"
+      },
+      "nominal_apparent_power": {
+        "column": {
+          "end": 66,
+          "start": 62
+        },
+        "default": "",
+        "description": "Machine nominal apparent power, in MVA",
+        "unit": "MVA"
+      },
+      "nominal_power_factor": {
+        "column": {
+          "end": 39,
+          "start": 35
+        },
+        "default": "",
+        "description": "Machine Nominal Power Factor.",
+        "unit": "1"
+      },
+      "number": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Bus number, as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - addition of active power generation limits and participation factors data\nM or 2 - modification of active power generation limits and participation factors data",
+        "unit": null
+      },
+      "participation_factor": {
+        "column": {
+          "end": 27,
+          "start": 23
+        },
+        "default": 0.0,
+        "description": "Generation bus participation factor value, in %. The active power interchange error of each area is distributed among the area generation buses, proportionally to each one's participation factor, observing the respective minimum and maximum active power generation limits.",
+        "unit": "%"
+      },
+      "remote_control_participation_factor": {
+        "column": {
+          "end": 33,
+          "start": 29
+        },
+        "default": 100.0,
+        "description": "Generator participation factor in the amount of reactive power needed for remote bus voltage control in %.",
+        "unit": "%"
+      },
+      "rotor_service_factor": {
+        "column": {
+          "end": 49,
+          "start": 46
+        },
+        "default": "",
+        "description": "Rotor current service factor, in %",
+        "unit": "%"
+      }
+    },
+    "function": "Reading of active power generation limits and participation factors."
+  },
+  "DGLT": {
+    "fields": {
+      "emergency_maximum_voltage_limit": {
+        "column": {
+          "end": 26,
+          "start": 22
+        },
+        "default": "Maximum voltage limit",
+        "description": "Maximum voltage limit, in p.u., associated with the voltage limit group under emergency conditions.",
+        "unit": "pu"
+      },
+      "emergency_minimum_voltage_limit": {
+        "column": {
+          "end": 20,
+          "start": 16
+        },
+        "default": "Minimum voltage limit",
+        "description": "Minimum voltage limit, in p.u., associated with the voltage limit group under emergency conditions.",
+        "unit": "pu"
+      },
+      "group": {
+        "column": {
+          "end": 2,
+          "start": 1
+        },
+        "default": "",
+        "description": "Voltage limit group identifier, as defined in the Voltage Limit Group field of the DBAR execution code.",
+        "unit": null
+      },
+      "maximum_voltage_limit": {
+        "column": {
+          "end": 14,
+          "start": 10
+        },
+        "default": 1.2,
+        "description": "Maximum voltage limit, in p.u., associated with the voltage limit group.",
+        "unit": "pu"
+      },
+      "minimum_voltage_limit": {
+        "column": {
+          "end": 8,
+          "start": 4
+        },
+        "default": 0.8,
+        "description": "Minimum voltage limit, in p.u., associated with the voltage limit group.",
+        "unit": "pu"
+      }
+    },
+    "function": "Reading of voltage limit group data."
+  },
+  "DLIN": {
+    "fields": {
+      "controlled_bus": {
+        "column": {
+          "end": 64,
+          "start": 59
+        },
+        "default": "From Bus",
+        "description": "In the case of transformer type circuits with automatic tap variation, this field is for the number of the bus whose voltage magnitude should be controlled.",
+        "unit": null
+      },
+      "dlin_circuit": {
+        "column": {
+          "end": 17,
+          "start": 17
+        },
+        "default": "",
+        "description": "Identification number of the parallel AC circuit.",
+        "unit": null
+      },
+      "emergency_capacity": {
+        "column": {
+          "end": 72,
+          "start": 69
+        },
+        "default": "Normal Capacity",
+        "description": "Circuit loading capacity under emergency conditions for flow monitoring purposes, in MVA.",
+        "unit": "MVA"
+      },
+      "equipment_capacity": {
+        "column": {
+          "end": 78,
+          "start": 75
+        },
+        "default": "Normal Capacity",
+        "description": "Loading capacity of the equipment with the smallest loading capacity connected to the circuit.",
+        "unit": null
+      },
+      "from_bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Number of the bus at one end of the circuit as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "from_bus_opening": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "L",
+        "description": "L - Connected.\nD - Disconnected",
+        "unit": null
+      },
+      "maneuverable": {
+        "column": {
+          "end": 20,
+          "start": 20
+        },
+        "default": "S",
+        "description": "Exclusive field for transformers, used during the power-flow solution when the AUTO option is used together with the CTAP option.\nS if the transformer is maneuverable.\nN if the transformer is not maneuverable.",
+        "unit": null
+      },
+      "normal_capacity": {
+        "column": {
+          "end": 68,
+          "start": 65
+        },
+        "default": 99999.0,
+        "description": "Circuit loading capacity under normal conditions for flow monitoring purposes, in MVA.",
+        "unit": "MVA"
+      },
+      "number_of_taps": {
+        "column": {
+          "end": 74,
+          "start": 73
+        },
+        "default": 33,
+        "description": "Number of positions of the variable tap transformer, including the minimum tap and maximum tap.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 8,
+          "start": 8
+        },
+        "default": "A",
+        "description": "A or 0 - Circuit data addition.\nE or 1 - Circuit data elimination.\nM or 2 - Circuit data modification.",
+        "unit": null
+      },
+      "owner": {
+        "column": {
+          "end": 19,
+          "start": 19
+        },
+        "default": "F",
+        "description": "F if the circuit belongs to the area of the bus defined in the From Bus field.\nT if the circuit belongs to the area of the bus defined in the To Bus field.",
+        "unit": null
+      },
+      "phase_shift": {
+        "column": {
+          "end": 58,
+          "start": 54
+        },
+        "default": 0.0,
+        "description": "Phase shift angle value, in degrees, for phase shifting transformers. The specified angular phase shift is applied relative to the angle of the bus defined in the From Bus field. Implicit decimal point between columns 56 and 57.",
+        "unit": "deg"
+      },
+      "reactance": {
+        "column": {
+          "end": 32,
+          "start": 27
+        },
+        "default": 0.0,
+        "description": "Circuit reactance value, in %. For transformers this value corresponds to the reactance value for the nominal tap. Implicit decimal point between columns 30 and 31.",
+        "unit": "%"
+      },
+      "resistance": {
+        "column": {
+          "end": 26,
+          "start": 21
+        },
+        "default": 0.0,
+        "description": "Circuit resistance value, in %. For transformers this value corresponds to the resistance value for the nominal tap. Implicit decimal point between columns 24 and 25.",
+        "unit": "%"
+      },
+      "state": {
+        "column": {
+          "end": 18,
+          "start": 18
+        },
+        "default": "L",
+        "description": "L if the circuit is in operation (connected).\nD if the circuit is out of operation (disconnected).",
+        "unit": null
+      },
+      "susceptance": {
+        "column": {
+          "end": 38,
+          "start": 33
+        },
+        "default": 0.0,
+        "description": "Total shunt susceptance value of the circuit, in Mvar. Implicit decimal point between columns 35 and 36.",
+        "unit": "MVAr"
+      },
+      "tap": {
+        "column": {
+          "end": 43,
+          "start": 39
+        },
+        "default": "",
+        "description": "Tap value referred to the bus defined in the From Bus field, in p.u., for fixed tap transformers or an estimate of this value for automatic tap changing transformers (LTC). Implicit decimal point between columns 40 and 41.",
+        "unit": "pu"
+      },
+      "tap_maximum": {
+        "column": {
+          "end": 53,
+          "start": 49
+        },
+        "default": "",
+        "description": "Maximum value that the tap can assume, in p.u., for automatic tap changing transformers. Implicit decimal point between columns 50 and 51.",
+        "unit": "pu"
+      },
+      "tap_minimum": {
+        "column": {
+          "end": 48,
+          "start": 44
+        },
+        "default": "",
+        "description": "Minimum value that the tap can assume, in p.u., for automatic tap changing transformers. Implicit decimal point between columns 45 and 46.",
+        "unit": "pu"
+      },
+      "to_bus": {
+        "column": {
+          "end": 15,
+          "start": 11
+        },
+        "default": "",
+        "description": "Number of the bus at the other end of the circuit as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "to_bus_opening": {
+        "column": {
+          "end": 10,
+          "start": 10
+        },
+        "default": "L",
+        "description": "L - Connected.\nD - Disconnected",
+        "unit": null
+      }
+    },
+    "function": "Reading of AC circuits (lines & transformers)."
+  },
+  "DMFL_CIRC": {
+    "fields": {
+      "circuit_1": {
+        "column": {
+          "end": 14,
+          "start": 13
+        },
+        "default": "",
+        "description": "Identification number of the first selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_2": {
+        "column": {
+          "end": 29,
+          "start": 28
+        },
+        "default": "",
+        "description": "Identification number of the second selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_3": {
+        "column": {
+          "end": 44,
+          "start": 43
+        },
+        "default": "",
+        "description": "Identification number of the third selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_4": {
+        "column": {
+          "end": 59,
+          "start": 58
+        },
+        "default": "",
+        "description": "Identification number of the fourth selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_5": {
+        "column": {
+          "end": 74,
+          "start": 73
+        },
+        "default": "",
+        "description": "Identification number of the fifth selected parallel AC circuit.",
+        "unit": null
+      },
+      "from_bus_1": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "From bus of the first selected circuit.",
+        "unit": null
+      },
+      "from_bus_2": {
+        "column": {
+          "end": 20,
+          "start": 16
+        },
+        "default": "",
+        "description": "From bus of the second selected circuit.",
+        "unit": null
+      },
+      "from_bus_3": {
+        "column": {
+          "end": 35,
+          "start": 31
+        },
+        "default": "",
+        "description": "From bus of the third selected circuit.",
+        "unit": null
+      },
+      "from_bus_4": {
+        "column": {
+          "end": 50,
+          "start": 46
+        },
+        "default": "",
+        "description": "From bus of the fourth selected circuit.",
+        "unit": null
+      },
+      "from_bus_5": {
+        "column": {
+          "end": 65,
+          "start": 61
+        },
+        "default": "",
+        "description": "From bus of the fifth selected circuit.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 76,
+          "start": 76
+        },
+        "default": "A",
+        "description": "A - addition of AC circuit flow monitoring data. E - elimination of AC circuit flow monitoring data.",
+        "unit": null
+      },
+      "to_bus_1": {
+        "column": {
+          "end": 11,
+          "start": 7
+        },
+        "default": "",
+        "description": "To bus of the first selected circuit.",
+        "unit": null
+      },
+      "to_bus_2": {
+        "column": {
+          "end": 26,
+          "start": 22
+        },
+        "default": "",
+        "description": "To bus of the second selected circuit.",
+        "unit": null
+      },
+      "to_bus_3": {
+        "column": {
+          "end": 41,
+          "start": 37
+        },
+        "default": "",
+        "description": "To bus of the third selected circuit.",
+        "unit": null
+      },
+      "to_bus_4": {
+        "column": {
+          "end": 56,
+          "start": 52
+        },
+        "default": "",
+        "description": "To bus of the fourth selected circuit.",
+        "unit": null
+      },
+      "to_bus_5": {
+        "column": {
+          "end": 71,
+          "start": 67
+        },
+        "default": "",
+        "description": "To bus of the fifth selected circuit.",
+        "unit": null
+      }
+    },
+    "function": "Reading of AC circuit flow monitoring data by explicitly selected circuits when DMFL CIRC is active."
+  },
+  "DMTE": {
+    "fields": {
+      "boundaries": {
+        "column": {
+          "end": 53,
+          "start": 53
+        },
+        "default": "T",
+        "description": "T monitors all buses of the selected set. F monitors only the boundary buses of the selected set.",
+        "unit": null
+      },
+      "condition_1": {
+        "column": {
+          "end": 12,
+          "start": 12
+        },
+        "default": "",
+        "description": "First condition operator. A specifies an interval condition. E specifies a union condition.",
+        "unit": null
+      },
+      "condition_2": {
+        "column": {
+          "end": 38,
+          "start": 38
+        },
+        "default": "",
+        "description": "Second condition operator. A specifies an interval condition. E specifies a union condition.",
+        "unit": null
+      },
+      "element_id_1": {
+        "column": {
+          "end": 10,
+          "start": 6
+        },
+        "default": "",
+        "description": "Identifier of the first element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_id_2": {
+        "column": {
+          "end": 23,
+          "start": 19
+        },
+        "default": "",
+        "description": "Identifier of the second element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_id_3": {
+        "column": {
+          "end": 36,
+          "start": 32
+        },
+        "default": "",
+        "description": "Identifier of the third element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_id_4": {
+        "column": {
+          "end": 49,
+          "start": 45
+        },
+        "default": "",
+        "description": "Identifier of the fourth element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_type_1": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "First element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "element_type_2": {
+        "column": {
+          "end": 17,
+          "start": 14
+        },
+        "default": "",
+        "description": "Second element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "element_type_3": {
+        "column": {
+          "end": 30,
+          "start": 27
+        },
+        "default": "",
+        "description": "Third element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "element_type_4": {
+        "column": {
+          "end": 43,
+          "start": 40
+        },
+        "default": "",
+        "description": "Fourth element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "main_condition": {
+        "column": {
+          "end": 25,
+          "start": 25
+        },
+        "default": "",
+        "description": "Main condition between the sets defined by conditions 1 and 2. X means difference, E union, and S intersection.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 51,
+          "start": 51
+        },
+        "default": "A",
+        "description": "A - addition of AC bus voltage monitoring data. E - elimination of AC bus voltage monitoring data.",
+        "unit": null
+      }
+    },
+    "function": "Reading of AC bus voltage monitoring data by selected element sets."
+  },
+  "DOPC": {
+    "fields": {
+      "option": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "Power-flow execution option mnemonic. Examples include QLIM, CREM, STEP, NEWT, MOST, MOSG, MOSF, RCVG, RMON, FILE, CONT, CELO and MFCT.",
+        "unit": null
+      },
+      "state": {
+        "column": {
+          "end": 6,
+          "start": 6
+        },
+        "default": "L",
+        "description": "Option activation state. L indicates that the execution option is enabled.",
+        "unit": null
+      }
+    },
+    "function": "Reading of power-flow execution options. Records are represented by repeated option/state pairs.",
+    "options": {
+      "AREG": "Enables automatic historical file growth when running ARQV if available space is insufficient.",
+      "CELO": "Activates simultaneous Newton-Raphson solution of AC-DC link equations (mandatory when ALUMAR load is included).",
+      "CONT": "Prints terminal reports continuously without pagination pauses.",
+      "CPHS": "Enables automatic phase-shift control of phase-shifting transformers for current or power control during power-flow solution.",
+      "CPRI": "Prioritizes application order of controls during power-flow solution according to option ordering (QLIM, CREM, CTAP, CSCA, CPHS).",
+      "CREM": "Applies remote voltage control actions during power-flow solution.",
+      "CSCA": "Enables remote voltage control through automatic switching of shunt capacitor/reactor banks.",
+      "CTAF": "Enables LTC automatic tap control using controlled-bus voltage bands from DTPF (requires CTAP).",
+      "CTAP": "Enables automatic transformer tap control during power-flow solution.",
+      "CTGS": "Used with CASO to remove DCTG contingencies from memory, or with CART to export only contingency data.",
+      "DADB": "Prints AC bus data report.",
+      "DADC": "Prints CSC data report.",
+      "DADL": "Prints AC circuit data report.",
+      "DIRB": "With EXT0, allows user to specify the machine database directory (BNT1.DAT, BNT2.DAT, DMAQ.STB).",
+      "DIRT": "With EXT0, allows user to specify the historical file and report output directory for ANAT0 stages 1 and 2.",
+      "DMAB": "Active-power redispatch minimizes weighted absolute deviations from the selected operating point.",
+      "DMQA": "Active-power redispatch minimizes weighted quadratic deviations from the selected operating point.",
+      "DMQR": "Active-power redispatch minimizes weighted quadratic deviations with inverse generation/load-rejection weighting.",
+      "DMRE": "Active-power redispatch minimizes weighted absolute deviations with inverse generation/load-rejection weighting.",
+      "DPER": "Distributes active-power transmission losses among generator buses according to participation factors.",
+      "ELIM": "Enables elimination actions for specific execution codes (e.g., ARQV, DREL, DCTG, DVSA, EXRS, EXMT).",
+      "EMOF": "With DAEB, disconnects maneuverable equipment when associated buses are disconnected.",
+      "EMRG": "Uses emergency loading capacity instead of normal capacity for monitored apparent-flow violations.",
+      "EQPM": "Uses equipment loading capacity instead of normal capacity for monitored apparent-flow violations.",
+      "ERRC": "Stores full per-case benchmark output (buses, generators, circuits) to logical unit #3 for ERRMOD analysis.",
+      "ERRS": "Stores selected per-case benchmark output to logical unit #3 for ERRMOD analysis.",
+      "ETP1": "With EXT0 runs ANAT0 stage 1; with EXMT calculates transmission margin only for candidate-bus stage.",
+      "ETP2": "With EXT0 runs ANAT0 stage 2; with EXMT calculates transmission margin for candidate-bus and subarea stages.",
+      "EXPO": "With RTGR prints generator-bus report for the exporting region.",
+      "EXSA": "With EXMT or IDSA reuses successful previous stage outputs and resumes from later stages.",
+      "FCTE": "With DANC and ACLS applies a new absolute active-load target (MW) to selected area/bus set.",
+      "FILE": "Enables file-oriented reporting/output behavior.",
+      "FINT": "Defines frontier buses for equivalent-model building using internal-system buses connected to external-system buses.",
+      "FJAC": "With EXLF and NEWT solves power flow without including selected remote controls in the Jacobian matrix.",
+      "FLAT": "Starts iterative solution from flat-start initialization for AC and corresponding DC initialization rules.",
+      "FLEX": "With EXIC/EXTG and monitoring options ignores base-case voltage/flow violations in stopping criteria.",
+      "FMCC": "Sets redispatch objective to minimum load shedding.",
+      "FMCS": "Sets redispatch objective to maximum system loading.",
+      "FOBJ": "Sets redispatch objective to minimum operating cost defined by DCUR.",
+      "FREQ": "With EXLF runs primary-frequency-regulation power flow and active-power balancing by generator droop.",
+      "GICC": "With EXMT and A0GI writes DGEI.DAT with full machine capability-curve data from BLT models.",
+      "GRAF": "With CASO initializes only graphics data area; with CART exports only graphical network data.",
+      "GRAV": "Enables persistence/export actions for several execution codes (e.g., ARQV, FLOW, DMAC, EXCA, DAVR).",
+      "GSAV": "With EXCT/EXCA/EXIC automatically saves converged contingency cases to CTG*.SAV files.",
+      "HIST": "With COMP enables comparison of two distinct historical-case files.",
+      "IANG": "With EXLF and NEWT initializes voltage angles of new buses to improve convergence.",
+      "ICMB": "With EXMT interrupts candidate-bus margin stage at the first convergence problem or violation and adjusts CSV reporting to the most limiting margin.",
+      "IDSA": "With EXMT runs the Subarea/Area Identification tool instead of the traditional transmission-margin calculation flow.",
+      "IERR": "With DCTG ignores contingency input-data errors except hard limit overrun errors and reports invalid ignored contingencies.",
+      "ILHA": "With EXLF disconnects islands without a slack bus; with RELA allows reporting only selected electrical islands.",
+      "IMPO": "With RTGR prints generation-bus report for the importing region.",
+      "IMPR": "Enables printing/reporting behavior for data-reading and selected execution codes.",
+      "INDC": "Runs a linearized pre-solve before Newton-Raphson to improve initial angle conditions.",
+      "INDV": "With CART transfers equivalent generation/load/shunt data into DGEI, DCAI, and DBSH for preliminary individualization.",
+      "INIC": "Initializes stored-case files or restarts selected workflows depending on execution code context.",
+      "INJF": "For extended WARD equivalent, computes equivalent injections only at frontier buses.",
+      "INMN": "Applies minimum-inertia criterion for automatic unit-count adjustment of individualized generators in control mode S.",
+      "JUMP": "Enables jump/skip behavior in multiple workflows (e.g., EXAR corridor step, renumbering skips, EXMT selection bypass).",
+      "LFDC": "Solves power flow using a linearized model.",
+      "LIST": "Lists stored historical cases and file usage summary.",
+      "MANU": "With EXMB uses manual switching-operation data entry instead of iterative automatic mode.",
+      "MDEF": "With DCAR updates ZIP load modeling without changing total load accounted at the bus.",
+      "MFCT": "Enables convergence and control conflict diagnostics.",
+      "MOCF": "Monitors MVA power flow on all system circuits.",
+      "MOCG": "Monitors reactive generation on all AC generator buses.",
+      "MOCT": "Monitors voltage on all AC buses.",
+      "MOCV": "With EXCT/EXCA prints top voltage/flow/reactive-generation variation reports for contingencies.",
+      "MOSF": "Monitors only selected AC circuit flows.",
+      "MOSG": "Monitors only selected AC generator reactive outputs.",
+      "MOST": "Monitors only selected AC bus voltages.",
+      "NCAP": "Disables machine capability-curve application during power-flow solution.",
+      "NEWT": "Solves the nonlinear power-flow equations with Newton-Raphson instead of fast decoupled power flow.",
+      "NOVO": "Enables updated/new execution behavior where supported by the selected code path.",
+      "OPEN": "With RELA and RLIN prints report for circuits open at one terminal including open-end voltage magnitude and angle.",
+      "ORDP": "Prints AC-bus power mismatches sorted descending by active-power residual.",
+      "ORDQ": "Prints AC-bus power mismatches sorted descending by reactive-power residual.",
+      "PARM": "With EXIC enables parametrized continuation power flow.",
+      "PART": "With NEWT starts Newton using magnitudes/angles from prior fast-decoupled iterations.",
+      "PCTE": "For network equivalent, ignores all series/shunt elements and computes equivalent injections as in INJF.",
+      "PECO": "Switches stored-case file operations to POWERMOD file.",
+      "PERC": "With EXLF and TABE prints percentage IPU relative to circuit loading capacity (normal or emergency when EMRG is active).",
+      "PERD": "With LFDC includes network losses through iterative loss estimation controlled by DCTE constant PDIT.",
+      "PESC": "Computes generation deviations against DVCO scheduled generation when minimum-deviation redispatch objectives are active.",
+      "PLEL": "Enables parallel execution for selected dynamic security/corridor workflows when multiple processors are available.",
+      "PLTF": "With EXIC/EXCG/EXTG automatically generates plotting files for selected circuit flows and related quantities.",
+      "PLTT": "With EXIC/EXCG/EXTG automatically generates TAP.PLT for LTC transformer tap values.",
+      "PMVA": "With EXRC evaluates circuit flow variations using apparent power instead of active power.",
+      "POPE": "With CART exports electric-system data using present operating-point voltages instead of specified voltages.",
+      "PVCT": "With EXIC applies priority-1 contingencies at each converged load increment and generates PV plot data per contingency.",
+      "PVQV": "With EXIC generates V-Q curves for the ten buses with highest voltage variation at the end of continuation power flow.",
+      "QLIM": "Enables reactive generation limit control.",
+      "RAGR": "Prints generic aggregator data report.",
+      "RARE": "Prints system area data report with minimum, scheduled, and maximum active-power interchange.",
+      "RARI": "Prints report of areas composing each electrical island in the study case.",
+      "RBAR": "Prints AC bus report by area.",
+      "RBEL": "Prints buses not included in complementary and simulation networks.",
+      "RBEQ": "Prints equivalent-system AC bus data report by area.",
+      "RBRC": "Prints reasons why buses were included in the complementary network.",
+      "RBRS": "Prints reasons why buses were included in the simulation network.",
+      "RBSH": "Prints individualized shunt bank report by area.",
+      "RBSI": "Prints buses with inverted dV/dQ sensitivity.",
+      "RBSL": "Prints individualized AC line shunt-bank report.",
+      "RCAI": "Prints individualized voltage-dependent load report by area.",
+      "RCAR": "Prints voltage-dependent load report by area.",
+      "RCER": "Prints static VAR compensator report.",
+      "RCMT": "Prints case comments entered through DCMT.",
+      "RCON": "Prints area-connection report with internal and inter-area AC circuit counts.",
+      "RCSC": "Prints series compensator report.",
+      "RCTE": "Prints program-constant report.",
+      "RCTG": "Prints contingency list report.",
+      "RCTR": "Prints complementary transformer-data report.",
+      "RCUR": "Prints cost-curve report by area.",
+      "RCUS": "Prints marginal-cost report after active-power redispatch.",
+      "RCVC": "Prints convergence report for contingencies simulated during complementary/simulation network determination.",
+      "RCVG": "Prints iterative convergence reports for AC, DC and AC-DC interface solutions.",
+      "RDMS": "Prints selected monitoring-data report for voltage, flow, and reactive-generation monitoring sets.",
+      "RDMT": "Prints input-data report for transmission-margin calculation.",
+      "REMT": "Reprints transmission-margin CSV reports after margin module execution.",
+      "REQV": "Prints retained/eliminated AC bus report for network-equivalent determination.",
+      "REST": "Restores system data from a stored case into memory.",
+      "RETC": "With EXSB calculates sensitivity of AC-circuit flow to removal of an AC circuit.",
+      "RFCR": "Prints report of generator buses fixed/deactivated by DFCR under CREM control.",
+      "RFQL": "Prints report of generator buses fixed/deactivated by DFQL under QLIM control.",
+      "RFRP": "Prints primary-frequency-regulation power-flow solution report.",
+      "RFXC": "Prints near-threshold complementary-network criterion report.",
+      "RFXS": "Prints near-threshold simulation-network criterion report.",
+      "RGBT": "Prints voltage-base-group report.",
+      "RGEI": "Prints individualized generator-group report by area.",
+      "RGER": "Prints generation-bus report by area.",
+      "RGLT": "Prints voltage-limit-group report.",
+      "RILH": "Prints report of electrical islands without AC reference bus.",
+      "RINT": "Prints area-interchange report for active and reactive power.",
+      "RLDC": "Prints DC-link reports (DC buses, DC lines, and AC-DC converters).",
+      "RLEQ": "Prints equivalent-system AC circuit report.",
+      "RLIL": "Prints filtered line report for a specified loading percentage threshold.",
+      "RLIN": "Prints complete AC system line report by area with area totals.",
+      "RLTC": "Prints variable-tap transformer report; ignored when RTRA is also active because RTRA takes precedence.",
+      "RLTP": "Prints variable-tap transformer report for parallel transformers with identical terminal buses.",
+      "RMAC": "Prints macro report including loaded and session-created macros.",
+      "RMIS": "Prints power mismatch report by bus.",
+      "RMON": "Enables monitored reporting for selected outputs.",
+      "RMOT": "Prints induction motor/generator group report by area.",
+      "ROPC": "Prints default execution-options report activated by DOPC.",
+      "ROUT": "Redirects output to GUI results window; with EXMT also writes margin output report file.",
+      "RPRL": "Prints active-power redispatch solution report.",
+      "RREF": "Prints AC reference-bus report.",
+      "RREM": "Prints remote-control report for controlling and controlled buses.",
+      "RRES": "Prints additional linear-constraint report.",
+      "RROP": "Prints list of buses included in the operation network.",
+      "RRSI": "Prints list of buses included in the simulation network.",
+      "RRSU": "Prints list of buses included in the supervision network.",
+      "RSEL": "Prints percentage selection statistics by area for report and monitoring selections.",
+      "RSHB": "Prints AC bus shunt report.",
+      "RSHL": "Prints AC line shunt report.",
+      "RSIS": "Prints system summary by area and element counts, including totals and maximum allowed counts.",
+      "RSLP": "Prints prioritized slack-bus report with voltage, generation, limits, participation factor, and generated MVA.",
+      "RTAB": "Prints tabulator reports for voltages, active/reactive generation, and active/reactive flows.",
+      "RTGR": "Prints generation-transfer bus report in two stages: importing-region buses and exporting-region buses.",
+      "RTIE": "Prints AC interchange-circuit report by area including per-circuit import/export and area interchange totals.",
+      "RTOT": "Prints per-area and system total reports for active/reactive generation, load, shunts, interchange, and losses.",
+      "RTPF": "Prints report of LTC transformers fixed or disabled during CTAP application in EXLF power-flow solution.",
+      "RTPL": "Prints report of variable-tap transformers currently at lower or upper tap limits.",
+      "RTR3": "Prints three-winding-transformer identification and parallel-control eligibility reports according to ANAREDE criteria.",
+      "RTRA": "Prints transformer report including fixed-tap and variable-tap transformers.",
+      "RTRP": "Prints report of transformer groups treated jointly for tap control under CTAP and Flupot optimization.",
+      "RTRU": "Prints automated TRUN procedure report for retained external buses and circuit-sensitivity filtering steps.",
+      "RVCO": "Prints control-variable report by area including control type, priority, penalties, and cost-curve data.",
+      "RVIO": "Prints detected-violations report for monitored circuits, linear constraints, and area interchange limits.",
+      "RVSA": "With RELA prints generator-group report for static/dynamic security-region analysis; with EXRS prints full monitoring report by analyzed level.",
+      "SIMU": "With EXRC runs the simulation-network determination algorithm using retained buses from the basic and complementary networks.",
+      "SNEW": "With EXSB and SPLI/SQLI computes flow sensitivity using one Newton-Raphson iteration including controls and nonlinearities.",
+      "SPLI": "With EXSB computes AC-circuit flow sensitivity to active-load variation at PQ buses or active-generation variation at PV buses.",
+      "SQLI": "With EXSB computes AC-circuit flow sensitivity to reactive-load variation at PQ buses.",
+      "STEP": "Limits voltage angle, voltage magnitude and CSC susceptance corrections during iterations.",
+      "STPO": "Enables optimization post-processing stop/control option handling.",
+      "SUBS": "Enables substitution/auxiliary execution controls as defined by ANAREDE options.",
+      "TABE": "With EXLF enables storage of tabulator variables (voltages, generations, and selected flows) across case variations; with CASO clears tabulator memory data.",
+      "TAPC": "With contingency-oriented executions temporarily disables CTAP during each contingency run without changing base-case CTAP behavior.",
+      "TAPD": "With EXLF and NEWT enables tap discretization during power-flow solution.",
+      "TCIR": "With DMFL selects all circuits connected to selection-language buses for flow monitoring regardless of ownership.",
+      "TPER": "With EXTG defines plot x-axis as percent generation transfer from importer to exporter relative to importer total generation.",
+      "TRB1": "In contingency simulation solves the P-theta subproblem using a contingency-aware rebuilt/factorized fast-decoupled B-prime matrix.",
+      "TRB2": "In contingency simulation solves the Q-V subproblem using a contingency-aware rebuilt/factorized fast-decoupled B-double-prime matrix.",
+      "TRUN": "Automates retention of external buses for network equivalent determination by iterative sensitivity-based pruning of external circuits.",
+      "ULG2": "With EXRS uses ANAREDE historical files instead of snapshot files for dynamic security-region evaluation with ANATEM.",
+      "UNPG": "With EXT0 stage 1 changes unit-count estimation to use active-power limits only, except synchronous compensators.",
+      "VABS": "With DANC and ACLS accepts absolute active/reactive load targets (MW/MVAr) distributed proportionally over selected area/bus sets.",
+      "VIRG": "With EXMT writes margin CSV reports using comma decimal separators for Brazilian numeric formatting.",
+      "VLCR": "Enables voltage-control related reporting/processing option handling.",
+      "VLDC": "With EXMT executes only transmission-margin tool pre-processing, validating contingencies and substation-raising scenarios.",
+      "VLIM": "Enables voltage limit control handling.",
+      "VNUL": "With TRUN ignores only null-sensitivity circuits (flow variation less than or equal to TSBZ) during external-network pruning."
+    }
+  },
+  "DSHL": {
+    "fields": {
+      "dshl_circuit": {
+        "column": {
+          "end": 16,
+          "start": 15
+        },
+        "default": "",
+        "description": "Identification number of the parallel AC circuit.",
+        "unit": null
+      },
+      "from_bus": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "Number of the bus at one end of the AC circuit as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 7,
+          "start": 7
+        },
+        "default": "A",
+        "description": "A or 0 - addition of AC circuit shunt device data.\nE or 1 - elimination of AC circuit shunt device data.\nM or 2 - modification of AC circuit shunt device data.",
+        "unit": null
+      },
+      "shunt_from": {
+        "column": {
+          "end": 23,
+          "start": 18
+        },
+        "default": 0.0,
+        "description": "Reactive power of shunts at the end defined in the From Bus field for nominal voltage (1.0 p.u.), in MVAr.",
+        "unit": "MVAr"
+      },
+      "shunt_to": {
+        "column": {
+          "end": 29,
+          "start": 24
+        },
+        "default": 0.0,
+        "description": "Reactive power of shunts at the end defined in the To Bus field for nominal voltage (1.0 p.u.), in MVAr.",
+        "unit": "MVAr"
+      },
+      "state_from": {
+        "column": {
+          "end": 32,
+          "start": 31
+        },
+        "default": "L",
+        "description": "L if the line shunt at this end is in operation (connected).\nD if the line shunt at this end is out of operation (disconnected).",
+        "unit": null
+      },
+      "state_to": {
+        "column": {
+          "end": 35,
+          "start": 34
+        },
+        "default": "L",
+        "description": "L if the line shunt at this end is in operation (connected).\nD if the line shunt at this end is out of operation (disconnected).",
+        "unit": null
+      },
+      "to_bus": {
+        "column": {
+          "end": 14,
+          "start": 10
+        },
+        "default": "",
+        "description": "Number of the bus at the other end of the circuit as defined in the Number field of the DBAR Execution Code.",
+        "unit": null
+      }
+    },
+    "function": "Reading of AC circuit shunt device data. This code allows associating shunt devices to AC network circuits to facilitate fault simulation. These devices are automatically removed or inserted together with the associated circuit."
+  },
+  "DTPF": {
+    "fields": {
+      "condition_1": {
+        "column": {
+          "end": 12,
+          "start": 12
+        },
+        "default": "",
+        "description": "First condition operator. A specifies an interval condition. E specifies a union condition.",
+        "unit": null
+      },
+      "condition_2": {
+        "column": {
+          "end": 38,
+          "start": 38
+        },
+        "default": "",
+        "description": "Second condition operator. A specifies an interval condition. E specifies a union condition.",
+        "unit": null
+      },
+      "element_id_1": {
+        "column": {
+          "end": 10,
+          "start": 6
+        },
+        "default": "",
+        "description": "Identifier of the first element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_id_2": {
+        "column": {
+          "end": 23,
+          "start": 19
+        },
+        "default": "",
+        "description": "Identifier of the second element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_id_3": {
+        "column": {
+          "end": 36,
+          "start": 32
+        },
+        "default": "",
+        "description": "Identifier of the third element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_id_4": {
+        "column": {
+          "end": 49,
+          "start": 45
+        },
+        "default": "",
+        "description": "Identifier of the fourth element: bus number, area number, voltage base, or aggregator identifier.",
+        "unit": null
+      },
+      "element_type_1": {
+        "column": {
+          "end": 4,
+          "start": 1
+        },
+        "default": "",
+        "description": "First element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "element_type_2": {
+        "column": {
+          "end": 17,
+          "start": 14
+        },
+        "default": "",
+        "description": "Second element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "element_type_3": {
+        "column": {
+          "end": 30,
+          "start": 27
+        },
+        "default": "",
+        "description": "Third element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "element_type_4": {
+        "column": {
+          "end": 43,
+          "start": 40
+        },
+        "default": "",
+        "description": "Fourth element type. BARR specifies a bus, AREA an area, TENS a voltage base, and AG01 through AG10 an aggregator.",
+        "unit": null
+      },
+      "interconnection": {
+        "column": {
+          "end": 53,
+          "start": 53
+        },
+        "default": "T",
+        "description": "T fixes automatic tap voltage control for all selected transformers. I fixes only selected interconnection circuits.",
+        "unit": null
+      },
+      "main_condition": {
+        "column": {
+          "end": 25,
+          "start": 25
+        },
+        "default": "",
+        "description": "Main condition between the sets defined by conditions 1 and 2. X means difference, E union, and S intersection.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 51,
+          "start": 51
+        },
+        "default": "A",
+        "description": "A - addition of fixed CTAP-control data. E - elimination of fixed CTAP-control data.",
+        "unit": null
+      }
+    },
+    "function": "Reading of fixed data for automatic tap voltage-control application (CTAP) by selected element sets."
+  },
+  "DTPF_CIRC": {
+    "fields": {
+      "circuit_1": {
+        "column": {
+          "end": 14,
+          "start": 13
+        },
+        "default": "",
+        "description": "Identification number of the first selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_2": {
+        "column": {
+          "end": 29,
+          "start": 28
+        },
+        "default": "",
+        "description": "Identification number of the second selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_3": {
+        "column": {
+          "end": 44,
+          "start": 43
+        },
+        "default": "",
+        "description": "Identification number of the third selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_4": {
+        "column": {
+          "end": 59,
+          "start": 58
+        },
+        "default": "",
+        "description": "Identification number of the fourth selected parallel AC circuit.",
+        "unit": null
+      },
+      "circuit_5": {
+        "column": {
+          "end": 74,
+          "start": 73
+        },
+        "default": "",
+        "description": "Identification number of the fifth selected parallel AC circuit.",
+        "unit": null
+      },
+      "from_bus_1": {
+        "column": {
+          "end": 5,
+          "start": 1
+        },
+        "default": "",
+        "description": "From bus of the first selected circuit.",
+        "unit": null
+      },
+      "from_bus_2": {
+        "column": {
+          "end": 20,
+          "start": 16
+        },
+        "default": "",
+        "description": "From bus of the second selected circuit.",
+        "unit": null
+      },
+      "from_bus_3": {
+        "column": {
+          "end": 35,
+          "start": 31
+        },
+        "default": "",
+        "description": "From bus of the third selected circuit.",
+        "unit": null
+      },
+      "from_bus_4": {
+        "column": {
+          "end": 50,
+          "start": 46
+        },
+        "default": "",
+        "description": "From bus of the fourth selected circuit.",
+        "unit": null
+      },
+      "from_bus_5": {
+        "column": {
+          "end": 65,
+          "start": 61
+        },
+        "default": "",
+        "description": "From bus of the fifth selected circuit.",
+        "unit": null
+      },
+      "operation": {
+        "column": {
+          "end": 76,
+          "start": 76
+        },
+        "default": "A",
+        "description": "A - addition of fixed CTAP-control data. E - elimination of fixed CTAP-control data.",
+        "unit": null
+      },
+      "to_bus_1": {
+        "column": {
+          "end": 11,
+          "start": 7
+        },
+        "default": "",
+        "description": "To bus of the first selected circuit.",
+        "unit": null
+      },
+      "to_bus_2": {
+        "column": {
+          "end": 26,
+          "start": 22
+        },
+        "default": "",
+        "description": "To bus of the second selected circuit.",
+        "unit": null
+      },
+      "to_bus_3": {
+        "column": {
+          "end": 41,
+          "start": 37
+        },
+        "default": "",
+        "description": "To bus of the third selected circuit.",
+        "unit": null
+      },
+      "to_bus_4": {
+        "column": {
+          "end": 56,
+          "start": 52
+        },
+        "default": "",
+        "description": "To bus of the fourth selected circuit.",
+        "unit": null
+      },
+      "to_bus_5": {
+        "column": {
+          "end": 71,
+          "start": 67
+        },
+        "default": "",
+        "description": "To bus of the fifth selected circuit.",
+        "unit": null
+      }
+    },
+    "function": "Reading of fixed data for automatic tap voltage-control application (CTAP) by explicitly selected circuits when DTPF CIRC is active."
+  },
+  "TITU": {
+    "fields": {
+      "title_line": {
+        "column": {
+          "end": 80,
+          "start": 1
+        },
+        "default": "",
+        "description": "System title/description line",
+        "unit": null
+      }
+    },
+    "function": "System title and description information."
+  },
+  "_dat": {
+    "field_order": {
+      "DARE": [
+        "area_number",
+        "net_interchange",
+        "name",
+        "minimum_net_interchange",
+        "maximum_net_interchange"
+      ],
+      "DBAR": [
+        "number",
+        "name",
+        "type",
+        "area",
+        "voltage",
+        "angle",
+        "active_generation",
+        "reactive_generation",
+        "max_reactive_generation",
+        "min_reactive_generation",
+        "controlled_bus",
+        "active_load",
+        "reactive_load",
+        "capacitor_reactor",
+        "voltage_base_group",
+        "voltage_limit_group",
+        "voltage_for_load_definition",
+        "visualization_mode",
+        "state",
+        "operation"
+      ],
+      "DBSH": [
+        "from_bus",
+        "operation",
+        "to_bus",
+        "dbsh_circuit",
+        "control_mode",
+        "minimum_voltage",
+        "maximum_voltage",
+        "controlled_bus",
+        "initial_reactive_injection",
+        "control_type",
+        "clear_dbar_data",
+        "extremity_bus"
+      ],
+      "DBSH_BANK": [
+        "parent_record_index",
+        "bank_number",
+        "operation",
+        "state",
+        "total_units",
+        "units_in_operation",
+        "reactive_power_per_unit"
+      ],
+      "DCAI": [
+        "bus",
+        "operation",
+        "group",
+        "state",
+        "total_units",
+        "units_in_operation",
+        "active_power",
+        "reactive_power",
+        "parameter_a",
+        "parameter_b",
+        "parameter_c",
+        "parameter_d",
+        "voltage_limit",
+        "voltage_for_load_definition"
+      ],
+      "DCBA": [
+        "number",
+        "operation",
+        "type",
+        "polarity",
+        "name",
+        "voltage_limit_group",
+        "voltage",
+        "ground_electrode_resistance",
+        "dc_link_number"
+      ],
+      "DCCV": [
+        "number",
+        "operation",
+        "slack",
+        "inverter_control_mode",
+        "converter_control_type",
+        "specified_value",
+        "current_margin",
+        "maximum_overcurrent",
+        "converter_angle",
+        "minimum_converter_angle",
+        "maximum_converter_angle",
+        "minimum_transformer_tap",
+        "maximum_transformer_tap",
+        "transformer_tap_steps",
+        "dc_voltage_minimum_for_power_control",
+        "tap_himvar_mode",
+        "tap_reduced_voltage_mode"
+      ],
+      "DCER": [
+        "bus",
+        "operation",
+        "group",
+        "units",
+        "controlled_bus",
+        "slope",
+        "reactive_generation",
+        "min_reactive_generation",
+        "max_reactive_generation",
+        "control_mode",
+        "state"
+      ],
+      "DCLI": [
+        "from_bus",
+        "operation",
+        "to_bus",
+        "dcli_circuit",
+        "owner",
+        "resistance",
+        "inductance",
+        "capacity"
+      ],
+      "DCNV": [
+        "number",
+        "operation",
+        "ac_bus",
+        "dc_bus",
+        "neutral_bus",
+        "mode",
+        "six_pulse_bridges",
+        "current",
+        "commutation_reactance",
+        "secondary_voltage",
+        "transformer_power",
+        "reactor_resistance",
+        "reactor_inductance",
+        "ccc_capacitance",
+        "frequency"
+      ],
+      "DCSC": [
+        "from_bus",
+        "to_bus",
+        "dcsc_circuit",
+        "operation",
+        "state",
+        "owner",
+        "bypass",
+        "min_reactance",
+        "max_reactance",
+        "initial_reactance",
+        "control_mode",
+        "specified_value",
+        "measurement_terminal",
+        "number_of_stages",
+        "dcsc_capacity"
+      ],
+      "DCTE": [
+        "mnemonic",
+        "value"
+      ],
+      "DCTR": [
+        "from_bus",
+        "operation",
+        "to_bus",
+        "dctr_circuit",
+        "minimum_voltage",
+        "maximum_voltage",
+        "voltage_control_type",
+        "phase_mode",
+        "minimum_phase_shift",
+        "maximum_phase_shift",
+        "phase_control_type",
+        "specified_value",
+        "measurement_terminal",
+        "number_of_taps",
+        "curve_id"
+      ],
+      "DELO": [
+        "number",
+        "operation",
+        "voltage",
+        "power_base",
+        "name",
+        "himvar_mode",
+        "state"
+      ],
+      "DGBT": [
+        "group",
+        "voltage"
+      ],
+      "DGEI": [
+        "bus",
+        "operation",
+        "automatic_mode",
+        "group",
+        "state",
+        "units",
+        "units_in_operation",
+        "minimum_units_in_operation",
+        "active_generation",
+        "reactive_generation",
+        "minimum_reactive_generation",
+        "maximum_reactive_generation",
+        "step_up_transformer_reactance",
+        "direct_axis_reactance",
+        "quadrature_axis_reactance",
+        "leakage_reactance",
+        "nominal_power_factor",
+        "nominal_apparent_power",
+        "mechanical_limit",
+        "minimum_power",
+        "voltage_droop"
+      ],
+      "DGER": [
+        "number",
+        "operation",
+        "min_active_generation",
+        "max_active_generation",
+        "participation_factor",
+        "remote_control_participation_factor",
+        "nominal_power_factor",
+        "armature_service_factor",
+        "rotor_service_factor",
+        "load_angle",
+        "machine_reactance",
+        "nominal_apparent_power"
+      ],
+      "DGLT": [
+        "group",
+        "minimum_voltage_limit",
+        "maximum_voltage_limit",
+        "emergency_minimum_voltage_limit",
+        "emergency_maximum_voltage_limit"
+      ],
+      "DLIN": [
+        "from_bus",
+        "to_bus",
+        "dlin_circuit",
+        "from_bus_opening",
+        "to_bus_opening",
+        "operation",
+        "state",
+        "owner",
+        "maneuverable",
+        "resistance",
+        "reactance",
+        "susceptance",
+        "tap",
+        "tap_minimum",
+        "tap_maximum",
+        "phase_shift",
+        "controlled_bus",
+        "normal_capacity",
+        "emergency_capacity",
+        "number_of_taps",
+        "equipment_capacity"
+      ],
+      "DMFL_CIRC": [
+        "from_bus_1",
+        "to_bus_1",
+        "circuit_1",
+        "from_bus_2",
+        "to_bus_2",
+        "circuit_2",
+        "from_bus_3",
+        "to_bus_3",
+        "circuit_3",
+        "from_bus_4",
+        "to_bus_4",
+        "circuit_4",
+        "from_bus_5",
+        "to_bus_5",
+        "circuit_5",
+        "operation"
+      ],
+      "DMTE": [
+        "element_type_1",
+        "element_id_1",
+        "condition_1",
+        "element_type_2",
+        "element_id_2",
+        "main_condition",
+        "element_type_3",
+        "element_id_3",
+        "condition_2",
+        "element_type_4",
+        "element_id_4",
+        "operation",
+        "boundaries"
+      ],
+      "DOPC": [
+        "option",
+        "state"
+      ],
+      "DSHL": [
+        "from_bus",
+        "operation",
+        "to_bus",
+        "dshl_circuit",
+        "shunt_from",
+        "shunt_to",
+        "state_from",
+        "state_to"
+      ],
+      "DTPF": [
+        "element_type_1",
+        "element_id_1",
+        "condition_1",
+        "element_type_2",
+        "element_id_2",
+        "main_condition",
+        "element_type_3",
+        "element_id_3",
+        "condition_2",
+        "element_type_4",
+        "element_id_4",
+        "operation",
+        "interconnection"
+      ],
+      "DTPF_CIRC": [
+        "from_bus_1",
+        "to_bus_1",
+        "circuit_1",
+        "from_bus_2",
+        "to_bus_2",
+        "circuit_2",
+        "from_bus_3",
+        "to_bus_3",
+        "circuit_3",
+        "from_bus_4",
+        "to_bus_4",
+        "circuit_4",
+        "from_bus_5",
+        "to_bus_5",
+        "circuit_5",
+        "operation"
+      ],
+      "TITU": [
+        "title_line"
+      ]
+    },
+    "name_aliases": {
+      "ac_bus": "Bac",
+      "active_generation": "Pg",
+      "active_load": "Pl",
+      "angle": "A0",
+      "area": "Are",
+      "area_number": "Are",
+      "bank_number": "G",
+      "bus": "Bus",
+      "bypass": "Byp",
+      "capacitor_reactor": "Sh",
+      "capacity": "Cap",
+      "ccc_capacitance": "CCC",
+      "circuit_1": "Nc1",
+      "circuit_2": "Nc2",
+      "circuit_3": "Nc3",
+      "circuit_4": "Nc4",
+      "circuit_5": "Nc5",
+      "clear_dbar_data": "Clr",
+      "commutation_reactance": "Xc",
+      "condition_1": "Cond1",
+      "condition_2": "Cond2",
+      "control_mode": "Ctrl",
+      "control_type": "TCtrl",
+      "controlled_bus": "Bctrl",
+      "converter_angle": "Ang",
+      "converter_control_type": "TCnv",
+      "current": "Inom",
+      "current_margin": "Marg",
+      "curve_id": "IdCurvaPts",
+      "dbsh_circuit": "Nc",
+      "dc_bus": "Bdc",
+      "dc_link_number": "Elo",
+      "dc_voltage_minimum_for_power_control": "Vmn",
+      "dcli_circuit": "Nc",
+      "dcsc_capacity": "Cdcsc",
+      "dcsc_circuit": "Nc",
+      "dctr_circuit": "Nc",
+      "dlin_circuit": "Nc",
+      "element_id_1": "Id1",
+      "element_id_2": "Id2",
+      "element_id_3": "Id3",
+      "element_id_4": "Id4",
+      "element_type_1": "Tp1",
+      "element_type_2": "Tp2",
+      "element_type_3": "Tp3",
+      "element_type_4": "Tp4",
+      "emergency_capacity": "Ce",
+      "emergency_maximum_voltage_limit": "Vmxe",
+      "emergency_minimum_voltage_limit": "Vmne",
+      "equipment_capacity": "Cq",
+      "extremity_bus": "Extr",
+      "frequency": "Fr",
+      "from_bus": "I",
+      "from_bus_1": "De1",
+      "from_bus_2": "De2",
+      "from_bus_3": "De3",
+      "from_bus_4": "De4",
+      "from_bus_5": "De5",
+      "from_bus_opening": "Si",
+      "ground_electrode_resistance": "Rs",
+      "group": "G",
+      "himvar_mode": "M",
+      "inductance": "L",
+      "initial_reactance": "Xv",
+      "initial_reactive_injection": "Qini",
+      "interconnection": "Inter",
+      "inverter_control_mode": "MInv",
+      "load_angle": "Dmax",
+      "machine_reactance": "Xmaq",
+      "main_condition": "Cond",
+      "max_active_generation": "Pgm",
+      "max_reactance": "Xmax",
+      "max_reactive_generation": "Qgm",
+      "maximum_converter_angle": "AngMx",
+      "maximum_net_interchange": "Xmax",
+      "maximum_overcurrent": "Imax",
+      "maximum_phase_shift": "Fmax",
+      "maximum_transformer_tap": "Tmx",
+      "maximum_voltage": "Vmx",
+      "maximum_voltage_limit": "Vmx",
+      "measurement_terminal": "Ext",
+      "min_active_generation": "Pgn",
+      "min_reactance": "Xmin",
+      "min_reactive_generation": "Qgn",
+      "minimum_converter_angle": "AngMn",
+      "minimum_net_interchange": "Xmin",
+      "minimum_phase_shift": "Fmin",
+      "minimum_transformer_tap": "Tmn",
+      "minimum_voltage": "Vmn",
+      "minimum_voltage_limit": "Vmn",
+      "mnemonic": "Mn",
+      "mode": "Modo",
+      "name": "Name",
+      "net_interchange": "Xchg",
+      "neutral_bus": "Bneu",
+      "nominal_apparent_power": "Snom",
+      "nominal_power_factor": "Fp",
+      "normal_capacity": "Cn",
+      "number": "No",
+      "number_of_stages": "Nst",
+      "number_of_taps": "Ns",
+      "operation": "O",
+      "option": "Op",
+      "owner": "Prop",
+      "parent_record_index": "Parent",
+      "participation_factor": "Part",
+      "phase_control_type": "PCtrl",
+      "phase_mode": "M",
+      "phase_shift": "Psh",
+      "polarity": "Pol",
+      "power_base": "Pbase",
+      "reactance": "X",
+      "reactive_generation": "Qg",
+      "reactive_load": "Ql",
+      "reactive_power": "Q",
+      "reactive_power_per_unit": "Sht",
+      "reactor_inductance": "Lra",
+      "reactor_resistance": "Rra",
+      "remote_control_participation_factor": "RPart",
+      "resistance": "R",
+      "rotor_service_factor": "FRot",
+      "secondary_voltage": "Vfs",
+      "six_pulse_bridges": "P",
+      "slack": "F",
+      "slope": "Incl",
+      "specified_value": "Vsp",
+      "state": "E",
+      "susceptance": "Bshl",
+      "tap": "Tap",
+      "tap_himvar_mode": "Tmh",
+      "tap_maximum": "Tmx",
+      "tap_minimum": "Tmn",
+      "tap_reduced_voltage_mode": "Ttr",
+      "to_bus": "J",
+      "to_bus_1": "Pa1",
+      "to_bus_2": "Pa2",
+      "to_bus_3": "Pa3",
+      "to_bus_4": "Pa4",
+      "to_bus_5": "Pa5",
+      "to_bus_opening": "Sj",
+      "total_units": "U",
+      "transformer_power": "Snt",
+      "transformer_tap_steps": "S",
+      "type": "Tb",
+      "units": "Un",
+      "units_in_operation": "UOp",
+      "value": "Val",
+      "visualization_mode": "M",
+      "voltage": "V",
+      "voltage_base_group": "Gb",
+      "voltage_control_type": "VCtrl",
+      "voltage_for_load_definition": "Vf",
+      "voltage_limit_group": "Gl"
+    }
+  }
+}
