@@ -598,12 +598,8 @@ class PWFParser:
                 components.append(
                     Transformer2W(
                         **common,
-                        tap_minimum_pu=self._optional_float(
-                            record.get("tap_minimum")
-                        ),
-                        tap_maximum_pu=self._optional_float(
-                            record.get("tap_maximum")
-                        ),
+                        tap_minimum_pu=self._optional_float(record.get("tap_minimum")),
+                        tap_maximum_pu=self._optional_float(record.get("tap_maximum")),
                         tap_pu=tap,
                         phase_shift_degrees=phase_shift,
                         number_of_taps=self._optional_int(record.get("number_of_taps")),

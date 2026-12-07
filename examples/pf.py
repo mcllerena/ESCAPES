@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from escapes.parsers.static import parse_pwf
+from escapes import load_system
 from escapes.printing import (
     get_bus_results,
     get_gen_results,
@@ -14,7 +14,7 @@ from escapes.solvers import FastDecoupledNewtonRaphsonACPF
 case_path = (
     Path(__file__).resolve().parents[1] / "tests" / "data" / "pwf" / "d_9nodes.pwf"
 )
-system = parse_pwf(case_path)
+system = load_system(case_path)
 result = FastDecoupledNewtonRaphsonACPF(
     max_iterations=20,
     tolerance=1e-6,

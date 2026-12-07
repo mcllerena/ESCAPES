@@ -29,24 +29,16 @@ class Area(AggregationTopology):
     """An operating or geographic area containing buses."""
 
     number: PositiveInt | None = None
-    peak_active_power: Annotated[
-        float, Unit("pu", base="active_power_base")
-    ] = 0.0
-    peak_reactive_power: Annotated[
-        float, Unit("pu", base="reactive_power_base")
-    ] = 0.0
+    peak_active_power: Annotated[float, Unit("pu", base="active_power_base")] = 0.0
+    peak_reactive_power: Annotated[float, Unit("pu", base="reactive_power_base")] = 0.0
 
 
 class LoadZone(AggregationTopology):
     """A group of buses used for load or price analysis."""
 
     number: PositiveInt | None = None
-    peak_active_power: Annotated[
-        float, Unit("pu", base="active_power_base")
-    ] = 0.0
-    peak_reactive_power: Annotated[
-        float, Unit("pu", base="reactive_power_base")
-    ] = 0.0
+    peak_active_power: Annotated[float, Unit("pu", base="active_power_base")] = 0.0
+    peak_reactive_power: Annotated[float, Unit("pu", base="reactive_power_base")] = 0.0
 
 
 class Arc(Topology):

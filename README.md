@@ -101,21 +101,3 @@ Install the project and development tools with `python -m pip install -e ".[dev]
 ```shell
 prek run --all-files
 ```
-
-### PWF import
-
-The PWF parser returns a `PWFSystem`. Its `units` setting defaults to `UnitSystem.PER_UNIT`;
-`Generator` and `Load` power values are stored in per-unit, using the PWF `DCTE.BASE`
-value (100 MVA when omitted). Their public power fields use names such as `active_power`
-and `min_reactive_power`. Generator/load `bus` fields and branch `from_bus`/`to_bus`
-fields hold `ACBus` references, not bus numbers; transformers also use an `ACBus`
-reference for `controlled_bus`. `UnitSystem.NATURAL_UNITS` displays per-unit fields in
-natural units.
-
-```python
-from escapes.parsers.static import parse_pwf
-from escapes.system import UnitSystem
-
-system = parse_pwf("tests/data/pwf/d_9nodes.pwf")
-system.units = UnitSystem.NATURAL_UNITS
-```

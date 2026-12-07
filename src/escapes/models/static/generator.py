@@ -18,12 +18,12 @@ class Generator(BaseComponent):
     reactive_power_base: Annotated[float, Unit("MVAr")] = 100.0
     active_power: Annotated[float, Unit("pu", base="active_power_base")] = 0.0
     reactive_power: Annotated[float, Unit("pu", base="reactive_power_base")] = 0.0
-    min_active_power: Annotated[
-        float | None, Unit("pu", base="active_power_base")
-    ] = None
-    max_active_power: Annotated[
-        float | None, Unit("pu", base="active_power_base")
-    ] = None
+    min_active_power: Annotated[float | None, Unit("pu", base="active_power_base")] = (
+        None
+    )
+    max_active_power: Annotated[float | None, Unit("pu", base="active_power_base")] = (
+        None
+    )
     min_reactive_power: Annotated[
         float | None, Unit("pu", base="reactive_power_base")
     ] = None

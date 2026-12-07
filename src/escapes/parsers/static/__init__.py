@@ -1,5 +1,6 @@
-"""Static network parsers."""
+"""Internal static-network parser implementations.
 
-from escapes.parsers.static.pwf import PWFDocument, PWFParseError, PWFParser, parse_pwf
+Use :func:`escapes.load_system` as the public file-loading API.
+"""
 
-__all__ = ["PWFDocument", "PWFParseError", "PWFParser", "parse_pwf"]
+__all__: list[str] = []

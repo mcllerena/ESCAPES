@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from escapes import load_system
 from escapes.constants import (
     DEFAULT_NR_MAX_ITERATIONS,
     DEFAULT_NR_TOLERANCE_PU,
@@ -18,7 +19,6 @@ from escapes.models.static import (
     PowerFlowOption,
     Transformer2W,
 )
-from escapes.parsers.static.pwf import parse_pwf
 from escapes.printing import (
     get_bus_results,
     get_gen_results,
@@ -44,7 +44,7 @@ _CASE_NAMES = (
 
 @pytest.mark.parametrize("filename", _CASE_NAMES)
 def test_newton_raphson_converges_pwf_cases(filename: str) -> None:
-    system = parse_pwf(_FIXTURES / filename)
+    system = load_system(_FIXTURES / filename)
     original_bus_states = {
         bus.number: (bus.voltage_pu, bus.angle_degrees)
         for bus in system.get_components(ACBus)
@@ -72,7 +72,7 @@ def test_newton_raphson_converges_pwf_cases(filename: str) -> None:
 
 
 def test_bus_results_are_sorted_and_use_physical_power_units() -> None:
-    result = NewtonRaphsonACPF().solve(parse_pwf(_FIXTURES / "d_9nodes.pwf"))
+    result = NewtonRaphsonACPF().solve(load_system(_FIXTURES / "d_9nodes.pwf"))
 
     frame = get_bus_results(
         result.buses,
@@ -96,7 +96,7 @@ def test_bus_results_are_sorted_and_use_physical_power_units() -> None:
 
 
 def test_generator_results_only_resolve_unique_bus_outputs() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
     generator = next(iter(system.get_components(Generator)))
     system.add_components(
         Generator(name="Additional generator", bus=generator.bus, active_power=0.0)
@@ -116,7 +116,7 @@ def test_generator_results_only_resolve_unique_bus_outputs() -> None:
 
 
 def test_line_and_transformer_results_include_terminal_flows() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
     result = NewtonRaphsonACPF().solve(system)
 
     line_results = get_line_results(
@@ -138,7 +138,7 @@ def test_line_and_transformer_results_include_terminal_flows() -> None:
 
 
 def test_newton_raphson_uses_pwf_options_and_constants() -> None:
-    system = parse_pwf(_FIXTURES / "d_33nodes_facts.pwf")
+    system = load_system(_FIXTURES / "d_33nodes_facts.pwf")
 
     settings = NewtonRaphsonACPF().solve(system).settings
 
@@ -157,7 +157,7 @@ def test_newton_raphson_uses_pwf_options_and_constants() -> None:
 def test_tolerance_override_and_iteration_output(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
 
     result = NewtonRaphsonACPF(
         max_iterations=7,
@@ -186,7 +186,7 @@ def test_tolerance_override_and_iteration_output(
 
 
 def test_newton_raphson_honors_flat_start_option() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
     system.add_components(
         PowerFlowOption(
             name="FLAT-TEST",
@@ -205,7 +205,7 @@ def test_newton_raphson_honors_flat_start_option() -> None:
 
 
 def test_newton_raphson_uses_constants_defaults_when_absent() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
 
     settings = NewtonRaphsonACPF().solve(system).settings
 
@@ -223,14 +223,14 @@ def test_newton_raphson_uses_constants_defaults_when_absent() -> None:
 
 
 def test_newton_raphson_enforces_reactive_generation_limits() -> None:
-    result = NewtonRaphsonACPF().solve(parse_pwf(_FIXTURES / "d_107nodes.pwf"))
+    result = NewtonRaphsonACPF().solve(load_system(_FIXTURES / "d_107nodes.pwf"))
 
     assert result.q_limit_events
     assert result.buses_by_number[301].bus_type == ACBusTypes.PQ
 
 
 def test_newton_raphson_raises_on_non_convergence() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
 
     with pytest.raises(PowerFlowConvergenceError, match="did not converge"):
         NewtonRaphsonACPF(max_iterations=0).solve(system)
@@ -248,7 +248,7 @@ def test_newton_raphson_rejects_buses_disconnected_from_reference() -> None:
 
 
 def test_newton_raphson_rejects_isolated_bus_type() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
     next(system.get_components(ACBus)).bus_type = ACBusTypes.ISOLATED
 
     with pytest.raises(PowerFlowError, match="isolated buses are not supported"):

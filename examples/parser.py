@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from escapes import load_system
 from escapes.models.static import (
     ACBus,
     Generator,
@@ -9,7 +10,6 @@ from escapes.models.static import (
     ProgramConstant,
     Transformer2W,
 )
-from escapes.parsers.static import parse_pwf
 
 case_path = (
     Path(__file__).resolve().parents[1]
@@ -18,7 +18,7 @@ case_path = (
     / "pwf"
     / "d_33nodes_facts.pwf"  # noqa: E501
 )
-system = parse_pwf(case_path)
+system = load_system(case_path)
 system.info()
 
 buses = [n for n in system.get_components(ACBus)]

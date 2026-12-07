@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from escapes import load_system
 from escapes.models.static import ACBus, ACBusTypes
-from escapes.parsers.static.pwf import parse_pwf
 from escapes.solvers import (
     FastDecoupledNewtonRaphsonACPF,
     NewtonRaphsonACPF,
@@ -21,7 +21,7 @@ _FIXTURES = Path(__file__).parent / "data" / "pwf"
     ("d_9nodes.pwf", "d_33nodes_facts.pwf", "d_107nodes.pwf"),
 )
 def test_fast_decoupled_converges_pwf_cases(filename: str) -> None:
-    system = parse_pwf(_FIXTURES / filename)
+    system = load_system(_FIXTURES / filename)
 
     result = FastDecoupledNewtonRaphsonACPF().solve(system)
     reference = NewtonRaphsonACPF().solve(system)
@@ -51,7 +51,7 @@ def test_fast_decoupled_converges_pwf_cases(filename: str) -> None:
 def test_fast_decoupled_uses_shared_pwf_options_and_prints_iterations(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    system = parse_pwf(_FIXTURES / "d_33nodes_facts.pwf")
+    system = load_system(_FIXTURES / "d_33nodes_facts.pwf")
 
     result = FastDecoupledNewtonRaphsonACPF(print_iterations=True).solve(system)
     output = capsys.readouterr().out
@@ -68,14 +68,14 @@ def test_fast_decoupled_uses_shared_pwf_options_and_prints_iterations(
 
 
 def test_fast_decoupled_raises_when_iteration_limit_is_exhausted() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
 
     with pytest.raises(PowerFlowConvergenceError, match="Fast-decoupled"):
         FastDecoupledNewtonRaphsonACPF(max_iterations=0).solve(system)
 
 
 def test_fast_decoupled_rejects_isolated_bus_type() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
     next(system.get_components(ACBus)).bus_type = ACBusTypes.ISOLATED
 
     with pytest.raises(PowerFlowError, match="isolated buses are not supported"):
@@ -83,7 +83,7 @@ def test_fast_decoupled_rejects_isolated_bus_type() -> None:
 
 
 def test_fast_decoupled_accepts_slack_bus_type() -> None:
-    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    system = load_system(_FIXTURES / "d_9nodes.pwf")
     reference_bus = next(
         bus for bus in system.get_components(ACBus) if bus.bus_type == ACBusTypes.REF
     )

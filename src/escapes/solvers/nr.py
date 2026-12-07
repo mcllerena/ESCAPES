@@ -552,9 +552,7 @@ class NewtonRaphsonACPF:
                 raise PowerFlowError(
                     f"branch {branch.name!r} has zero series impedance"
                 )
-            susceptance = (
-                branch.susceptance * branch.susceptance_base / base_power_mva
-            )
+            susceptance = branch.susceptance * branch.susceptance_base / base_power_mva
             if not math.isfinite(susceptance):
                 raise PowerFlowError(
                     f"branch {branch.name!r} has non-finite shunt susceptance"
@@ -654,9 +652,7 @@ class NewtonRaphsonACPF:
                 raise PowerFlowError(
                     f"load {load.name!r} references a bus not in the system"
                 )
-            active[index] -= (
-                load.active_power * load.active_power_base / base_power_mva
-            )
+            active[index] -= load.active_power * load.active_power_base / base_power_mva
             reactive_power = (
                 load.reactive_power * load.reactive_power_base / base_power_mva
             )
@@ -884,9 +880,7 @@ class NewtonRaphsonACPF:
                 load.active_power * load.active_power_base / settings.base_power_mva
             )
             reactive_load_by_bus[index] += (
-                load.reactive_power
-                * load.reactive_power_base
-                / settings.base_power_mva
+                load.reactive_power * load.reactive_power_base / settings.base_power_mva
             )
 
         generator_results = tuple(
