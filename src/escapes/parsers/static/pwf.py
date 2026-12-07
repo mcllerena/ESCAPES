@@ -4,29 +4,31 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, Mapping, TypedDict
 
-from escapes.models.static import ACBus, Generator, Line, Load, Transformer
+from escapes.constants import (
+    DEFAULT_POWER_BASE_MVA,
+    IDENTIFIER_FIELDS,
+    IMPLICIT_DECIMAL_PATTERN,
+    POWER_FLOW_PAIR_SECTIONS,
+    PWF_SCHEMA_RESOURCE,
+)
+from escapes.models.static import (
+    ACBus,
+    Generator,
+    Line,
+    Load,
+    PowerFlowOption,
+    ProgramConstant,
+    Transformer,
+)
+from escapes.models.static.enums import OptionState
 from escapes.system import PWFSystem
 
 _Record = dict[str, Any]
-_SCHEMA_PATH = ("config", "pwf_schema.json")
-_IMPLICIT_DECIMAL_PATTERN = re.compile(
-    r"implicit decimal point between columns (\d+) and (\d+)", re.IGNORECASE
-)
-_IDENTIFIER_FIELDS = {
-    "area",
-    "area_number",
-    "bus",
-    "controlled_bus",
-    "from_bus",
-    "number",
-    "to_bus",
-}
 
 
 class _BranchData(TypedDict):
@@ -65,7 +67,9 @@ class PWFParser:
     def _load_schema(self) -> dict[str, Any]:
         if self._schema_path is None:
             schema_text = (
-                files("escapes").joinpath(*_SCHEMA_PATH).read_text(encoding="utf-8")
+                files("escapes")
+                .joinpath(*PWF_SCHEMA_RESOURCE)
+                .read_text(encoding="utf-8")
             )
         else:
             schema_text = self._schema_path.read_text(encoding="utf-8")
@@ -112,9 +116,6 @@ class PWFParser:
         raw_sections: dict[str, tuple[str, ...]] = {}
         title = ""
         for section, lines in source_sections.items():
-            if section == "DOPC":
-                raw_sections[section] = tuple(line for _, line in lines)
-                continue
             section_schema = self._schema.get(section)
             if not isinstance(section_schema, dict):
                 raw_sections[section] = tuple(line for _, line in lines)
@@ -124,25 +125,73 @@ class PWFParser:
             if not isinstance(fields, dict) or not isinstance(ordered_fields, list):
                 raw_sections[section] = tuple(line for _, line in lines)
                 continue
-            parsed_records: list[_Record] = []
-            for line_number, line in lines:
-                if line.lstrip().startswith("("):
-                    continue
-                try:
-                    record = self._parse_record(line, fields, ordered_fields)
-                except (TypeError, ValueError) as exc:
-                    raise PWFParseError(
-                        f"{path}:{line_number}: invalid {section} record: {exc}"
-                    ) from exc
-                if record is None:
-                    continue
-                parsed_records.append(record)
+            if section in POWER_FLOW_PAIR_SECTIONS:
+                raw_sections[section] = tuple(line for _, line in lines)
+                parsed_records = self._parse_pair_records(
+                    section, lines, ordered_fields, path
+                )
+            else:
+                parsed_records = []
+                for line_number, line in lines:
+                    if line.lstrip().startswith("("):
+                        continue
+                    try:
+                        record = self._parse_record(line, fields, ordered_fields)
+                    except (TypeError, ValueError) as exc:
+                        raise PWFParseError(
+                            f"{path}:{line_number}: invalid {section} record: {exc}"
+                        ) from exc
+                    if record is None:
+                        continue
+                    parsed_records.append(record)
             if parsed_records:
                 records[section] = tuple(parsed_records)
                 if section == "TITU":
                     title = str(parsed_records[0].get("title_line", "")).strip()
 
         return PWFDocument(title=title, sections=records, raw_sections=raw_sections)
+
+    @staticmethod
+    def _parse_pair_records(
+        section: str,
+        lines: list[tuple[int, str]],
+        ordered_fields: list[str],
+        path: Path,
+    ) -> list[_Record]:
+        if len(ordered_fields) != 2:
+            raise PWFParseError(
+                f"{path}: {section} schema must define exactly two pair fields"
+            )
+        key_field, value_field = ordered_fields
+        records: list[_Record] = []
+        for line_number, line in lines:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("("):
+                continue
+            if section == "DOPC" and stripped.upper().startswith("DOPC "):
+                continue
+
+            tokens = stripped.split()
+            if len(tokens) % 2:
+                raise PWFParseError(
+                    f"{path}:{line_number}: {section} record must contain "
+                    "key/value pairs"
+                )
+            for index in range(0, len(tokens), 2):
+                key = tokens[index].upper()
+                raw_value = tokens[index + 1]
+                if section == "DCTE":
+                    try:
+                        value: Any = float(raw_value.replace(",", "."))
+                    except ValueError as exc:
+                        raise PWFParseError(
+                            f"{path}:{line_number}: DCTE.{key} value "
+                            f"{raw_value!r} is not numeric"
+                        ) from exc
+                else:
+                    value = raw_value.upper()
+                records.append({key_field: key, value_field: value})
+        return records
 
     @staticmethod
     def _parse_record(
@@ -190,7 +239,7 @@ class PWFParser:
             if unit is not None and default == "":
                 return None
             return default
-        if field_name in _IDENTIFIER_FIELDS:
+        if field_name in IDENTIFIER_FIELDS:
             try:
                 return int(cell)
             except ValueError:
@@ -221,7 +270,7 @@ class PWFParser:
     def _implicit_decimal_places(description: Any, start: int, end: int) -> int:
         if not isinstance(description, str):
             return 0
-        match = _IMPLICIT_DECIMAL_PATTERN.search(description)
+        match = IMPLICIT_DECIMAL_PATTERN.search(description)
         if match is None:
             return 0
         decimal_column = int(match.group(1))
@@ -238,6 +287,14 @@ class PWFParser:
         if not bus_records:
             raise PWFParseError(f"{path}: no DBAR bus records found")
         power_base_mva = self._power_base_mva(document.sections.get("DCTE", ()), path)
+        dopc_schema = self._schema.get("DOPC", {})
+        dcte_schema = self._schema.get("DCTE", {})
+        option_descriptions = (
+            dopc_schema.get("options", {}) if isinstance(dopc_schema, dict) else {}
+        )
+        constant_descriptions = (
+            dcte_schema.get("constants", {}) if isinstance(dcte_schema, dict) else {}
+        )
 
         base_voltages = {
             self._key(record.get("group")): self._optional_float(record.get("voltage"))
@@ -279,9 +336,45 @@ class PWFParser:
                 ext=self._source_ext("DBAR", record),
             )
 
-        components: list[ACBus | Generator | Load | Line | Transformer] = list(
-            buses.values()
-        )
+        components: list[
+            ACBus
+            | Generator
+            | Load
+            | Line
+            | Transformer
+            | PowerFlowOption
+            | ProgramConstant
+        ] = list(buses.values())
+        for index, record in enumerate(document.sections.get("DOPC", ()), start=1):
+            option = str(record.get("option", "")).strip().upper()
+            state_value = record.get("state")
+            try:
+                state = OptionState(state_value)
+            except ValueError as exc:
+                raise PWFParseError(
+                    f"{path}: invalid DOPC state {state_value!r} for {option!r}"
+                ) from exc
+            components.append(
+                PowerFlowOption(
+                    name=f"{option}-{index}",
+                    option=option,
+                    state=state,
+                    description=option_descriptions.get(option),
+                    ext=self._source_ext("DOPC", record),
+                )
+            )
+        for index, record in enumerate(document.sections.get("DCTE", ()), start=1):
+            mnemonic = str(record.get("mnemonic", "")).strip().upper()
+            components.append(
+                ProgramConstant(
+                    name=f"{mnemonic}-{index}",
+                    mnemonic=mnemonic,
+                    value=self._float(record.get("value"), f"DCTE.{mnemonic}", path),
+                    description=constant_descriptions.get(mnemonic),
+                    ext=self._source_ext("DCTE", record),
+                )
+            )
+
         generator_records = document.sections.get("DGEI", ())
         detailed_generator_buses: set[int] = set()
         if generator_records:
@@ -539,7 +632,7 @@ class PWFParser:
                 if value <= 0:
                     raise PWFParseError(f"{path}: DCTE.BASE must be greater than zero")
                 return value
-        return 100.0
+        return DEFAULT_POWER_BASE_MVA
 
     @staticmethod
     def _integer(value: Any, field: str, path: Path) -> int:

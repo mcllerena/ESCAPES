@@ -5,7 +5,16 @@ from pathlib import Path
 import pytest
 from infrasys import System
 
-from escapes.models.static import ACBus, Generator, Line, Load, Transformer
+from escapes.models.static import (
+    ACBus,
+    Generator,
+    Line,
+    Load,
+    OptionState,
+    PowerFlowOption,
+    ProgramConstant,
+    Transformer,
+)
 from escapes.parsers.static.pwf import PWFDocument, PWFParseError, PWFParser
 from escapes.system import PWFSystem, UnitSystem
 
@@ -117,10 +126,48 @@ def test_power_repr_rounds_to_four_decimal_places_without_changing_value() -> No
 
 
 def test_read_retains_specialized_dopc_rows() -> None:
-    document = PWFParser().read(_FIXTURES / "d_9nodes.pwf")
+    document = PWFParser().read(_FIXTURES / "d_33nodes_facts.pwf")
 
-    assert document.title == "Sistema-Teste de 9 Barras - Caso Inicial"
+    assert document.title == "Sistema-Teste de 33 Barras - Caso Base"
     assert document.raw_sections["DOPC"]
+    assert len(document.sections["DOPC"]) == 19
+    assert document.sections["DOPC"][0] == {"option": "QLIM", "state": "L"}
+    assert document.sections["DCTE"][0] == {"mnemonic": "BASE", "value": 100.0}
+    assert document.sections["DCTE"][1] == {"mnemonic": "DASE", "value": 100.0}
+
+
+def test_parse_adds_dopc_options_and_dcte_constants_as_components() -> None:
+    parser = PWFParser()
+    document = parser.read(_FIXTURES / "d_33nodes_facts.pwf")
+    system = parser.parse(_FIXTURES / "d_33nodes_facts.pwf")
+    options = list(system.get_components(PowerFlowOption))
+    constants = list(system.get_components(ProgramConstant))
+
+    assert len(options) == 19
+    assert all(option.state is OptionState.ACTIVATED for option in options)
+    assert {option.option for option in options} >= {"QLIM", "VLIM", "IANG"}
+    assert len(constants) == len(document.sections["DCTE"])
+    qlim = next(option for option in options if option.option == "QLIM")
+    dase = next(constant for constant in constants if constant.mnemonic == "DASE")
+    assert qlim.description == "Enables reactive generation limit control."
+    assert dase.description == "Default DC system power base, in MW."
+    base = next(constant for constant in constants if constant.mnemonic == "BASE")
+    assert base.value == pytest.approx(100.0)
+
+
+def test_parse_preserves_deactivated_dopc_state(tmp_path: Path) -> None:
+    source = (_FIXTURES / "d_33nodes_facts.pwf").read_text(encoding="latin-1")
+    pwf_path = tmp_path / "deactivated_option.pwf"
+    pwf_path.write_text(source.replace("QLIM L", "QLIM D", 1), encoding="latin-1")
+
+    system = PWFParser().parse(pwf_path)
+    qlim = next(
+        option
+        for option in system.get_components(PowerFlowOption)
+        if option.option == "QLIM"
+    )
+
+    assert qlim.state is OptionState.DEACTIVATED
 
 
 def test_detailed_groups_and_bus_aggregates_are_not_double_counted(
