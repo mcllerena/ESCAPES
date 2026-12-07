@@ -30,6 +30,16 @@ class Generator(BaseComponent):
     max_reactive_power: Annotated[
         float | None, Unit("pu", base="reactive_power_base")
     ] = None
+    participation_factor_percent: Annotated[float | None, Unit("%")] = None
+    remote_control_participation_factor_percent: Annotated[float | None, Unit("%")] = (
+        None
+    )
+    nominal_power_factor: float | None = None
+    armature_service_factor_percent: Annotated[float | None, Unit("%")] = None
+    rotor_service_factor_percent: Annotated[float | None, Unit("%")] = None
+    load_angle_degrees: Annotated[float | None, Unit("deg")] = None
+    machine_reactance_percent: Annotated[float | None, Unit("%")] = None
+    nominal_apparent_power: Annotated[float | None, Unit("MVA")] = None
     total_units: int = 1
     units_in_operation: int = 1
 

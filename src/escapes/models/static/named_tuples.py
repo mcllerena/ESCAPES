@@ -5,7 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
+from infrasys.models import InfraSysBaseModel
+
 T = TypeVar("T")
+
+
+class GeoLocation(InfraSysBaseModel):
+    """Geographic location supporting both Latitude/Longitude and GeoJSON formats."""
+
+    coordinates: list[float] | list[list[float]]
+    type: str
 
 
 @dataclass(slots=True)

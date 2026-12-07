@@ -36,5 +36,5 @@ docs/.astro/
 docs/node_modules/
 
 # Power flow cases
-tests/data/ntw/caso01_flow.ntw
-tests/data/pwf/caso01_flow.pwf
+tests/data/ntw/case01_flow.ntw
+tests/data/pwf/case01_flow.pwf

@@ -6,9 +6,8 @@ description: Component relationships, unit storage, settings, and solver outputs
 PWF and NTW parsing produce the format-neutral `PowerFlowCase`, an
 [`infrasys.System`](https://github.com/NREL/infrasys) subclass. It owns typed
 ESCAPES components and provides a single context for querying buses, generators,
-loads, and branches. Both parsers produce this same type because their
-format-specific details are either represented by components or retained in
-component metadata.
+loads, branches, shunts, compensators, and DC equipment. Both parsers produce
+this same type so network models can be queried through a common API.
 The component definitions are under
 [`src/escapes/models/static`](https://github.com/mcllerena/ESCAPES/tree/main/src/escapes/models/static).
 
@@ -16,18 +15,48 @@ The component definitions are under
 
 | Component | Role in the AC network |
 | --- | --- |
-| `ACBus` | Numbered node, bus type, voltage magnitude/angle, and voltage limits |
+| `ACBus` | Numbered node, bus type, voltage magnitude/angle, voltage limits, and bus shunt admittance |
+| `GeographicInfo` | GeoJSON point attached to each bus using its NTW substation reference |
 | `Generator` | Generator attached to a bus, including active/reactive output and limits |
 | `Load` | Active/reactive demand attached to a bus |
 | `Line` | Two-terminal branch with series impedance and charging susceptance |
-| `Transformer2W` | Branch with tap ratio, phase shift, tap limits, and controlled bus |
+| `Transformer2W` | Two-winding transformer with its fixed tap ratio |
+| `LTCTransformer` | Transformer classified by explicit tap limits or a terminal base-voltage difference over 5 kV; tap-control data is optional |
+| `PhaseShiftingTransformer` | Transformer with its phase-shift angle |
+| `SwitchedShunt` / `BusShuntBank` / `LineShuntBank` | Switched-shunt controller and its typed bus- or line-connected bank steps |
+| `Area` / `AreaInterchange` | Bus aggregation and its active-power interchange settings |
+| `ControllableSeriesCompensator` | Controllable series compensation on an AC branch |
+| `StaticVARCompensator` | Static reactive-power compensation at an AC bus |
+| `TransformerControl` | Voltage/phase control settings for a transformer |
+| `DCBus` | DC network node, polarity, voltage, and link association |
+| `ConverterStation` / `ConverterControl` | LCC converter electrical properties and controls |
+| `TwoTerminalLCCLine` / `DCLineData` | PWF DC line endpoints and converter pair; NTW DCLINK records retain both AC converter terminals on the line |
+| `FACTSDevices` | NTW FACTS-section device record and its AC bus references |
+| `SeriesCapacitor` | NTW series-capacitor branch, ratings, breaker states, and terminal shunts |
+| `LineMutualImpedance` | NTW mutual impedance between two identified AC-line sections |
 | `ProgramConstant` | Numeric PWF `DCTE` setting used by a solver |
 | `PowerFlowOption` | Activated/deactivated PWF `DOPC` option |
 
 Generators and loads reference their owning bus directly. Lines and
-transformers reference both terminal buses. `PowerFlowCase.add_components()`
-adds these objects to the common system rather than copying the relationships
-into separate solver-only structures.
+transformers reference both terminal buses, and buses and interchange settings
+reference their shared `Area` objects. `PowerFlowCase.add_components()` adds
+these objects to the common system rather than copying the relationships into
+separate solver-only structures.
+
+Both PWF and NTW parsers use a difference greater than 5 kV between terminal
+nominal voltage bases as a heuristic for classifying a branch as an
+`LTCTransformer`; non-zero phase-shifting transformers retain their dedicated
+type. `TransformerControl` is a separate component for control settings and is
+not another name for `LTCTransformer`.
+
+PWF parsing resolves the DC links through `DCBus.dc_link_number`, connects
+converter stations to their AC/DC/neutral buses, and associates each
+`TwoTerminalLCCLine` with its rectifier, inverter, controls, and link data.
+PWF `TransformerControl` components reference the matching transformer by
+terminal buses and circuit; in the Brazilian case, these controls correspond to
+phase-shifting transformers rather than LTC transformers.
+These components are parsed and queryable but are not yet included in the AC
+Newton–Raphson or fast-decoupled solver equations.
 
 ## Per-unit storage and display
 

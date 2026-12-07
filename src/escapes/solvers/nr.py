@@ -29,6 +29,7 @@ from escapes.models.static import (
     Line,
     Load,
     OptionState,
+    PhaseShiftingTransformer,
     PowerFlowOption,
     ProgramConstant,
     Transformer2W,
@@ -576,7 +577,7 @@ class NewtonRaphsonACPF:
             tap_ratio = branch.tap_pu if isinstance(branch, Transformer2W) else 1.0
             phase_shift = (
                 math.radians(branch.phase_shift_degrees)
-                if isinstance(branch, Transformer2W)
+                if isinstance(branch, PhaseShiftingTransformer)
                 else 0.0
             )
             if not math.isfinite(tap_ratio) or tap_ratio <= 0:
@@ -947,9 +948,10 @@ class NewtonRaphsonACPF:
                 0.5j * branch.susceptance * branch.susceptance_base / base_power_mva
             )
             is_transformer = isinstance(branch, Transformer2W)
+            is_phase_shifter = isinstance(branch, PhaseShiftingTransformer)
             tap_ratio = branch.tap_pu if is_transformer else 1.0
             phase_shift = (
-                math.radians(branch.phase_shift_degrees) if is_transformer else 0.0
+                math.radians(branch.phase_shift_degrees) if is_phase_shifter else 0.0
             )
             tap = tap_ratio * np.exp(1j * phase_shift)
             from_index = bus_index[branch.from_bus.number]
@@ -976,7 +978,7 @@ class NewtonRaphsonACPF:
                     reactive_power_to_pu=float(power_to.imag),
                     tap_pu=branch.tap_pu if is_transformer else None,
                     phase_shift_degrees=(
-                        branch.phase_shift_degrees if is_transformer else None
+                        branch.phase_shift_degrees if is_phase_shifter else None
                     ),
                 )
             )

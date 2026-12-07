@@ -18,13 +18,21 @@ solvers.
   unit-aware fields in per-unit or natural units.
 
 The public loader selects the PWF or NTW parser from the input file extension.
-NTW import currently maps buses, loads, generators, transmission lines, and
-two-winding transformers to the existing network models. ZIP loads are
-aggregated at nominal voltage; non-zero bus/transformer shunts, three-winding
-transformers, and unsupported electrical equipment sections are rejected rather
-than silently omitted. Optimal power flow, dispatch, contingency analysis, state
-estimation, and dynamic-stability studies are outside the currently enabled
-workflow.
+NTW import maps areas, buses, loads, generators, transmission lines,
+two-winding transformers, FACTS devices, series capacitors, DC links, and line
+mutual impedances. Area records create `Area` and `AreaInterchange` components
+linked to their buses. NTW FACTS records use `FACTSDevices`, distinct from the
+PWF FACTS models, and NTW DC-link terminal data is retained on
+`TwoTerminalLCCLine`.
+The switched-shunt section becomes `SwitchedShunt` controllers with typed
+`BusShuntBank` stages; bus-level shunt admittance is retained on `ACBus`.
+NTW substation coordinates are attached to buses as `GeographicInfo`
+supplemental attributes using each bus's substation reference.
+ZIP loads are aggregated at nominal voltage; non-zero transformer shunts,
+three-winding transformers, and other unsupported electrical equipment sections
+are rejected rather than silently omitted.
+Optimal power flow, dispatch, contingency analysis, state estimation, and
+dynamic-stability studies are outside the currently enabled workflow.
 
 ## Run a power flow
 

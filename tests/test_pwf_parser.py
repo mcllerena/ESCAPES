@@ -5,16 +5,33 @@ from pathlib import Path
 import pytest
 from infrasys import System
 
+from escapes import load_system
 from escapes.models.static import (
     ACBus,
     ACBusTypes,
+    Area,
+    AreaInterchange,
+    BusShuntBank,
+    ControllableSeriesCompensator,
+    ConverterControl,
+    ConverterStation,
+    DCBus,
+    DCLineData,
     Generator,
     Line,
+    LineShuntBank,
     Load,
+    LTCTransformer,
     OptionState,
+    PhaseShiftingTransformer,
     PowerFlowOption,
     ProgramConstant,
+    ShuntBank,
+    StaticVARCompensator,
+    SwitchedShunt,
     Transformer2W,
+    TransformerControl,
+    TwoTerminalLCCLine,
 )
 from escapes.parsers.static.pwf import PWFDocument, PWFParseError, PWFParser
 from escapes.system import PowerFlowCase, UnitSystem
@@ -29,6 +46,100 @@ _FIXTURE_NAMES = [
 ]
 
 
+def _minimal_bus_records(*numbers: int) -> tuple[dict[str, object], ...]:
+    return tuple(
+        {
+            "number": number,
+            "name": f"Bus {number}",
+            "type": 0,
+            "area": 1,
+            "voltage": 1.0,
+            "angle": 0.0,
+            "voltage_base_group": "A",
+            "voltage_limit_group": "A",
+            "active_generation": 0.0,
+            "reactive_generation": 0.0,
+            "min_reactive_generation": None,
+            "max_reactive_generation": None,
+            "active_load": 0.0,
+            "reactive_load": 0.0,
+        }
+        for number in numbers
+    )
+
+
+def _document_with_sections(**sections: tuple[dict[str, object], ...]) -> PWFDocument:
+    return PWFDocument(
+        title="Synthetic case",
+        sections={"DBAR": _minimal_bus_records(1), **sections},
+        raw_sections={},
+    )
+
+
+def _dc_bus_record(number: int, link_number: int) -> dict[str, object]:
+    return {
+        "number": number,
+        "name": f"DC bus {number}",
+        "polarity": "+",
+        "type": 1,
+        "voltage_limit_group": 0,
+        "voltage": 600.0,
+        "ground_electrode_resistance": 1.0,
+        "dc_link_number": link_number,
+    }
+
+
+def _converter_record(number: int, dc_bus: int, mode: str) -> dict[str, object]:
+    return {
+        "number": number,
+        "ac_bus": 1,
+        "dc_bus": dc_bus,
+        "neutral_bus": None,
+        "mode": mode,
+        "six_pulse_bridges": 4,
+        "current": 2610.0,
+        "commutation_reactance": 17.8,
+        "secondary_voltage": 127.4,
+        "transformer_power": 471.0,
+        "reactor_resistance": 0.0,
+        "reactor_inductance": 0.0,
+        "ccc_capacitance": 0.0,
+        "frequency": 60.0,
+    }
+
+
+def _dc_line_record(from_bus: int, to_bus: int) -> dict[str, object]:
+    return {
+        "from_bus": from_bus,
+        "to_bus": to_bus,
+        "dcli_circuit": "1",
+        "resistance": 10.0,
+        "inductance": 0.0,
+        "capacity": 9999.0,
+    }
+
+
+def _converter_control_record(number: int) -> dict[str, object]:
+    return {
+        "number": number,
+        "slack": "F",
+        "inverter_control_mode": None,
+        "converter_control_type": "P",
+        "specified_value": 1250.0,
+        "current_margin": 10.0,
+        "maximum_overcurrent": 9999.0,
+        "converter_angle": 15.0,
+        "minimum_converter_angle": 5.0,
+        "maximum_converter_angle": 84.99,
+        "minimum_transformer_tap": 0.925,
+        "maximum_transformer_tap": 1.25,
+        "transformer_tap_steps": None,
+        "dc_voltage_minimum_for_power_control": 0.0,
+        "tap_himvar_mode": "975",
+        "tap_reduced_voltage_mode": 1.237,
+    }
+
+
 def test_parse_nine_bus_case_into_infrasys_components() -> None:
     system = PWFParser().parse(_FIXTURES / "d_9nodes.pwf")
 
@@ -39,6 +150,13 @@ def test_parse_nine_bus_case_into_infrasys_components() -> None:
     assert len(list(system.get_components(Load))) == 5
     assert len(list(system.get_components(Line))) == 8
     assert len(list(system.get_components(Transformer2W))) == 2
+    voltage_step_transformers = tuple(system.get_components(LTCTransformer))
+    assert len(voltage_step_transformers) == 2
+    assert all(
+        abs(transformer.from_bus.base_voltage_kv - transformer.to_bus.base_voltage_kv)
+        > 5.0
+        for transformer in voltage_step_transformers
+    )
     buses = {bus.number: bus for bus in system.get_components(ACBus)}
     line = next(system.get_components(Line))
     transformer = next(system.get_components(Transformer2W))
@@ -51,7 +169,7 @@ def test_parse_nine_bus_case_into_infrasys_components() -> None:
     )
     assert line.from_bus is buses[line.from_bus.number]
     assert line.to_bus is buses[line.to_bus.number]
-    assert transformer.controlled_bus is transformer.from_bus
+    assert transformer.tap_pu == 1.0
 
 
 def test_bus_voltage_uses_schema_scale_and_unit_display_modes() -> None:
@@ -95,7 +213,7 @@ def test_transformer_controlled_bus_resolves_signed_bus_id() -> None:
     system = PWFParser().parse(_FIXTURES / "d_33nodes.pwf")
     transformer = next(
         transformer
-        for transformer in system.get_components(Transformer2W)
+        for transformer in system.get_components(LTCTransformer)
         if transformer.from_bus.number == 839 and transformer.to_bus.number == 840
     )
     bus_840 = next(bus for bus in system.get_components(ACBus) if bus.number == 840)
@@ -173,6 +291,8 @@ def test_parser_numeric_and_bus_reference_helpers() -> None:
     buses = {1: bus}
 
     assert PWFParser._optional_float(None) is None
+    assert PWFParser._optional_float("12,5") == pytest.approx(12.5)
+    assert PWFParser._dbsh_voltage("DGLT minimum voltage limit") is None
     assert PWFParser._optional_float(True) is None
     assert PWFParser._optional_int(None) is None
     assert PWFParser._scaled_optional_float(2, 10) == 20
@@ -412,3 +532,385 @@ def test_parse_rejects_file_without_bus_records(tmp_path: Path) -> None:
 
     with pytest.raises(PWFParseError, match="no DBAR bus records"):
         PWFParser().parse(pwf_path)
+
+
+def test_parse_large_brazilian_case_with_shunts_and_lcc_network(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    system = load_system(_FIXTURES / "case01_flow.pwf")
+
+    switched_shunts = list(system.get_components(SwitchedShunt))
+    shunt_banks = [bank for shunt in switched_shunts for bank in shunt.banks]
+    bus_shunt_banks = list(system.get_components(BusShuntBank))
+    line_shunt_banks = list(system.get_components(LineShuntBank))
+    assert len(switched_shunts) == 1679
+    assert len(shunt_banks) == 1892
+    assert len(bus_shunt_banks) == 1217
+    assert len(line_shunt_banks) == 675
+    first_shunt = switched_shunts[0]
+    assert first_shunt.from_bus.number == 56
+    assert first_shunt.min_voltage == pytest.approx(0.4)
+    assert first_shunt.max_voltage == pytest.approx(1.9)
+    first_bank = first_shunt.banks[0]
+    assert isinstance(first_bank, ShuntBank)
+    assert isinstance(
+        first_bank,
+        LineShuntBank if first_shunt.to_bus is not None else BusShuntBank,
+    )
+    assert first_bank.bank_number == 10
+    assert first_bank.operation == "A"
+    assert first_bank.state == "L"
+    assert first_bank.total_units == 2
+    assert first_bank.units_in_operation == 1
+    assert first_bank.reactive_power_per_unit == pytest.approx(-180.0)
+    assert first_bank.mode == "S"
+    assert first_bank.ext == {"source_record": "10        2   1  -180. S"}
+
+    areas = {area.number: area for area in system.get_components(Area)}
+    interchanges = list(system.get_components(AreaInterchange))
+    assert len(areas) == 167
+    assert len(interchanges) == 167
+    assert all(
+        bus.area_component is areas[bus.area] for bus in system.get_components(ACBus)
+    )
+    assert all(
+        interchange.area is areas[interchange.area.number]
+        for interchange in interchanges
+    )
+
+    assert len(list(system.get_components(PhaseShiftingTransformer))) == 10
+    assert len(list(system.get_components(LTCTransformer))) == 7109
+    phase_shifter = next(system.get_components(PhaseShiftingTransformer))
+    ltc_transformer = next(
+        transformer
+        for transformer in system.get_components(LTCTransformer)
+        if transformer.min_tap_pu is not None
+    )
+    assert phase_shifter.phase_shift_degrees != 0
+    assert ltc_transformer.min_tap_pu is not None
+    assert ltc_transformer.max_tap_pu is not None
+    assert ltc_transformer.number_of_taps is not None
+
+    assert len(list(system.get_components(ControllableSeriesCompensator))) == 126
+    assert len(list(system.get_components(StaticVARCompensator))) == 48
+    transformer_controls = tuple(system.get_components(TransformerControl))
+    transformers = tuple(system.get_components(Transformer2W))
+    assert len(transformer_controls) == 8
+    assert all(
+        control.transformer is not None
+        and any(control.transformer is transformer for transformer in transformers)
+        for control in transformer_controls
+    )
+    assert all(
+        isinstance(control.transformer, PhaseShiftingTransformer)
+        for control in transformer_controls
+    )
+
+    dc_buses = list(system.get_components(DCBus))
+    link_data = list(system.get_components(DCLineData))
+    converters = list(system.get_components(ConverterStation))
+    controls = list(system.get_components(ConverterControl))
+    lcc_lines = list(system.get_components(TwoTerminalLCCLine))
+    assert len(dc_buses) == 68
+    assert len(link_data) == 17
+    assert len(converters) == 34
+    assert len(controls) == 34
+    assert len(lcc_lines) == 17
+
+    line = next(
+        line
+        for line in lcc_lines
+        if line.from_bus.number == 10 and line.to_bus.number == 20
+    )
+    assert line.rectifier is not None
+    assert line.rectifier.mode == "R"
+    assert line.rectifier.bridges == 4
+    assert line.inverter is not None
+    assert line.inverter.mode == "I"
+    assert line.rectifier_control is not None
+    assert line.inverter_control is not None
+    assert line.rectifier_control.converter is line.rectifier
+    assert line.inverter_control.converter is line.inverter
+    assert line.rectifier_control.power_control_min_dc_voltatge == pytest.approx(0.975)
+    assert line.line_data is not None
+    assert line.line_data.number == line.from_bus.dc_link_number
+
+    generator = next(
+        generator
+        for generator in system.get_components(Generator)
+        if generator.bus.number == 10
+    )
+    assert generator.min_active_power == pytest.approx(0.0)
+    assert generator.max_active_power == pytest.approx(6.57)
+
+    system.info()
+    component_table = capsys.readouterr().out
+    for component_type in (
+        "BusShuntBank",
+        "LineShuntBank",
+        "PhaseShiftingTransformer",
+        "LTCTransformer",
+        "Area",
+        "AreaInterchange",
+    ):
+        assert component_type in component_table
+
+
+def test_dbsh_reader_reports_malformed_controller_and_bank_records() -> None:
+    parser = PWFParser()
+    schema = parser._schema
+    fields = schema["DBSH"]["fields"]
+    field_order = schema["_dat"]["field_order"]["DBSH"]
+    controller = "   56            D 0400 1900    56  -180. C         "
+    malformed_bank = "10" + " " * 14 + "bad   " + " S"
+
+    with pytest.raises(PWFParseError, match="invalid DBSH controller record"):
+        parser._parse_dbsh_records(
+            [(1, "bad controller")], fields, field_order, Path("case.pwf")
+        )
+    with pytest.raises(PWFParseError, match="invalid DBSH bank record"):
+        parser._parse_dbsh_records(
+            [(1, controller), (2, malformed_bank)],
+            fields,
+            field_order,
+            Path("case.pwf"),
+        )
+
+
+def test_parse_rejects_duplicate_dger_bus(monkeypatch: pytest.MonkeyPatch) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DGER=({"number": 1}, {"number": 1}),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(PWFParseError, match="duplicate DGER generator bus 1"):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_dcli_missing_dc_bus(monkeypatch: pytest.MonkeyPatch) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(
+            {
+                "number": 10,
+                "name": "DC bus 10",
+                "polarity": "+",
+                "type": 1,
+                "voltage_limit_group": 0,
+                "voltage": 600.0,
+                "ground_electrode_resistance": 1.0,
+                "dc_link_number": 1,
+            },
+        ),
+        DCLI=(
+            {
+                "from_bus": 10,
+                "to_bus": 20,
+                "dcli_circuit": "1",
+                "resistance": 10.0,
+                "inductance": 0.0,
+                "capacity": 9999.0,
+            },
+        ),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(PWFParseError, match="DCLI.to_bus references missing DC bus 20"):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_dcli_missing_from_dc_bus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(20, 1),),
+        DCLI=(_dc_line_record(10, 20),),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(
+        PWFParseError, match="DCLI.from_bus references missing DC bus 10"
+    ):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_converter_with_missing_dc_bus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1),),
+        DCNV=(_converter_record(1, 99, "R"),),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(PWFParseError, match="DCNV.dc_bus references missing DC bus 99"):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_converter_with_missing_neutral_bus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    converter = _converter_record(1, 10, "R")
+    converter["neutral_bus"] = 99
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1),),
+        DCNV=(converter,),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(
+        PWFParseError, match="DCNV.neutral_bus references missing DC bus 99"
+    ):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_duplicate_dc_bus_and_link_numbers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    duplicate_buses = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1), _dc_bus_record(10, 1)),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: duplicate_buses)
+
+    with pytest.raises(PWFParseError, match="duplicate DCBA bus number 10"):
+        parser.parse("synthetic.pwf")
+
+    duplicate_links = _document_with_sections(
+        DELO=(
+            {
+                "number": 1,
+                "name": "Link 1",
+                "voltage": 600.0,
+                "power_base": 1000.0,
+                "himvar_mode": "N",
+                "state": "L",
+            },
+            {
+                "number": 1,
+                "name": "Link 1",
+                "voltage": 600.0,
+                "power_base": 1000.0,
+                "himvar_mode": "N",
+                "state": "L",
+            },
+        ),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: duplicate_links)
+
+    with pytest.raises(PWFParseError, match="duplicate DELO link number 1"):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_duplicate_converter_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    converter = _converter_record(1, 10, "R")
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1),),
+        DCNV=(converter, converter),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(PWFParseError, match="duplicate DCNV converter number 1"):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_converter_control_without_station(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(
+            {
+                "number": 10,
+                "name": "DC bus 10",
+                "polarity": "+",
+                "type": 1,
+                "voltage_limit_group": 0,
+                "voltage": 600.0,
+                "ground_electrode_resistance": 1.0,
+                "dc_link_number": 1,
+            },
+        ),
+        DCNV=(
+            {
+                "number": 1,
+                "ac_bus": 1,
+                "dc_bus": 10,
+                "neutral_bus": None,
+                "mode": "R",
+                "six_pulse_bridges": 4,
+                "current": 2610.0,
+                "commutation_reactance": 17.8,
+                "secondary_voltage": 127.4,
+                "transformer_power": 471.0,
+                "reactor_resistance": 0.0,
+                "reactor_inductance": 0.0,
+                "ccc_capacitance": 0.0,
+                "frequency": 60.0,
+            },
+        ),
+        DCCV=({"number": 2},),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(
+        PWFParseError, match="DCCV.number references missing converter 2"
+    ):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_duplicate_converter_control_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1),),
+        DCNV=(_converter_record(1, 10, "R"),),
+        DCCV=(_converter_control_record(1), _converter_control_record(1)),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(PWFParseError, match="duplicate DCCV control number 1"):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_lcc_line_without_both_converter_modes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1), _dc_bus_record(20, 1)),
+        DCNV=(_converter_record(1, 10, "R"),),
+        DCLI=(_dc_line_record(10, 20),),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(
+        PWFParseError, match="exactly one rectifier and one inverter converter"
+    ):
+        parser.parse("synthetic.pwf")
+
+
+def test_parse_rejects_lcc_line_across_dc_links(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parser = PWFParser()
+    document = _document_with_sections(
+        DCBA=(_dc_bus_record(10, 1), _dc_bus_record(20, 2)),
+        DCNV=(
+            _converter_record(1, 10, "R"),
+            _converter_record(2, 20, "I"),
+        ),
+        DCLI=(_dc_line_record(10, 20),),
+    )
+    monkeypatch.setattr(parser, "read", lambda source: document)
+
+    with pytest.raises(PWFParseError, match="connects different DC links"):
+        parser.parse("synthetic.pwf")

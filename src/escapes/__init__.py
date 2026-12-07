@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,16 +19,21 @@ def load_system(source: str | Path) -> PowerFlowCase:
     """
     path = Path(source)
     suffix = path.suffix.casefold()
+    start_time = time.perf_counter()
     if suffix == ".pwf":
         from escapes.parsers.static.pwf import parse_pwf
 
-        return parse_pwf(path)
-    if suffix == ".ntw":
+        system = parse_pwf(path)
+    elif suffix == ".ntw":
         from escapes.parsers.static.ntw import parse_ntw
 
-        return parse_ntw(path)
-
-    suffix = path.suffix or "<no extension>"
-    raise ValueError(
-        f"Unsupported system file format {suffix!r}; currently supported: .pwf, .ntw."
-    )
+        system = parse_ntw(path)
+    else:
+        suffix = path.suffix or "<no extension>"
+        raise ValueError(
+            f"Unsupported system file format {suffix!r}; "
+            "currently supported: .pwf, .ntw."
+        )
+    elapsed = time.perf_counter() - start_time
+    print(f'SUCCESS: File "{path.name}" parsed in {elapsed:.2f} seconds.')
+    return system

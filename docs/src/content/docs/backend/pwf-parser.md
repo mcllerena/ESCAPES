@@ -22,15 +22,18 @@ records, while `parse()` resolves references and creates a `PowerFlowCase`.
 flowchart TD
     A["PWF path"] --> B["Read text as Latin-1"]
     B --> C["Identify section codes and terminators"]
-    C --> D{"Pair section?"}
+    C --> D{"Special record layout?"}
     D -- "DCTE / DOPC" --> E["Parse mnemonic/value pairs"]
-    D -- "Other schema sections" --> F["Slice fields by configured columns"]
-    E --> G["PWFDocument: records plus retained raw sections"]
-    F --> G
-    G --> H["Resolve BASE and voltage groups"]
-    H --> I["Build buses, generators, loads, and branches"]
-    I --> J["Validate references and normalize powers"]
-    J --> K["PowerFlowCase, default unit display: per-unit"]
+    D -- "DBSH" --> F["Parse controllers and nested FBAN bank records"]
+    D -- "Other schema sections" --> G["Slice fields by configured columns"]
+    E --> H
+    F --> H
+    G --> H
+    H["PWFDocument: schema-shaped records and retained raw sections"]
+    H --> I["Resolve BASE, voltage groups, and network references"]
+    I --> J["Build AC, shunt, compensator, and DC components"]
+    J --> K["Validate references and normalize powers"]
+    K --> L["PowerFlowCase, default unit display: per-unit"]
 ```
 
 ## Reading records
@@ -43,9 +46,10 @@ description to recognize implicit decimal places. Text is read with the
 Latin-1 encoding used by the PWF input path.
 
 Section codes select the active record layout. `99999` closes a section and
-`FIM` ends the file. The `DCTE` and `DOPC` sections are parsed as key/value
-pairs; unmodeled or specially structured sections can remain available as raw
-lines in `PWFDocument.raw_sections`.
+`FIM` ends the file. The `DCTE` and `DOPC` sections are parsed as key/value pairs. `DBSH` is parsed
+as switched-shunt controllers with their nested bank records, delimited by
+`FBAN`. The `DCAR` marker is retained as an unmodeled section rather than being
+mistaken for a DGER generator record.
 
 Malformed field values, invalid pair records, missing buses, duplicate bus
 numbers, and unsupported bus-type codes raise `PWFParseError` with the source
@@ -53,15 +57,24 @@ path and relevant field or section.
 
 ## Building the network
 
-`parse()` currently maps the core records as follows:
+`parse()` currently maps the network records as follows:
 
 | PWF section | ESCAPES representation |
 | --- | --- |
 | `DBAR` | `ACBus` records and bus-level generation/load when no detailed record supersedes it |
 | `DGEI` | Generator groups with per-unit output and operating limits |
+| `DGER` | Generator active-power limits and available machine/participation data |
 | `DCAI` | Detailed loads |
-| `DLIN` | `Line` or `Transformer2W`, based on voltage-level change, tap, and phase shift |
-| `DGBT`, `DGLT`, `DARE` | Voltage bases, voltage limits, and area labels for buses |
+| `DLIN` | `Line`, `Transformer2W`, `PhaseShiftingTransformer`, or `LTCTransformer`, based on terminal voltage levels, tap limits, and phase shift |
+| `DBSH` | `SwitchedShunt` controllers with typed `BusShuntBank` and `LineShuntBank` banks |
+| `DCSC` | `ControllableSeriesCompensator` |
+| `DCER` | `StaticVARCompensator` |
+| `DCTR` | `TransformerControl`, linked to its matching two-winding transformer by terminal buses and circuit |
+| `DCBA`, `DELO` | `DCBus` and `DCLineData` |
+| `DCNV`, `DCCV` | `ConverterStation` and its `ConverterControl` |
+| `DCLI` | `TwoTerminalLCCLine`, linked to its DC buses, converters, controls, and link data |
+| `DARE` | `Area` and its `AreaInterchange` settings, linked to buses by area number |
+| `DGBT`, `DGLT` | Voltage bases and voltage limits |
 | `DCTE`, `DOPC` | `ProgramConstant` and `PowerFlowOption` solver inputs |
 
 Bus references are resolved to the actual `ACBus` instances in the new system.
@@ -70,6 +83,23 @@ aggregate `DBAR` values are not added again; this prevents double-counting.
 Branch resistance and reactance percentages are converted to per-unit values.
 Generator, load, branch-susceptance, and rating values are normalized using the
 PWF `DCTE.BASE` value, or the configured default when `BASE` is absent.
+
+Branches with terminal nominal voltage bases differing by more than 5 kV are
+classified as `LTCTransformer` unless they have a non-zero phase shift. This is
+a voltage-level heuristic; it does not assert that tap-changing equipment was
+explicitly specified in the input. Explicit tap limits also identify an
+`LTCTransformer`.
+
+The Brazilian `case01_flow.pwf` also exercises 1,679 DBSH controllers with 1,217
+bus shunt banks and 675 line shunt banks, 10 phase-shifting transformers, 2,248
+tap-limit LTC transformers, and 4,861 branches classified as LTC transformers
+by the voltage-level heuristic (7,109 total), 167 areas with 167 interchange
+records, 126 series
+compensators, 48 static VAR compensators, and 17 two-terminal LCC links with
+their 34 converter stations and controls. These components are available in the
+system model; the NR and FDNR solvers currently solve the AC network and do not
+yet model HVDC converter equations. DTPF transfer constraints are read as PWF
+records but are not yet represented as system components.
 
 The parser assembles components into `PowerFlowCase`, whose default display mode is
 per-unit. Unit display can be changed to natural units without changing the

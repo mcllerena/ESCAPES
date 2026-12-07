@@ -34,6 +34,9 @@ _DISPLAY_UNIT_SYSTEMS = {
     UnitSystem.DEVICE_BASE: R2XUnitSystem.DEVICE_BASE,
     UnitSystem.NATURAL_UNITS: R2XUnitSystem.NATURAL_UNITS,
 }
+_COMPOSED_COMPONENT_TYPES = frozenset(
+    {"ConverterControl", "ConverterStation", "DCLineData"}
+)
 
 
 class SystemInfo(InfraSysSystemInfo):
@@ -52,7 +55,9 @@ class SystemInfo(InfraSysSystemInfo):
             for component_type in POWER_FLOW_COMPONENT_TYPES
             if component_type in component_type_count
         }
-        if not system_component_counts:
+        if not system_component_counts and not _COMPOSED_COMPONENT_TYPES.intersection(
+            component_type_count
+        ):
             super().render()
             return
 
@@ -60,6 +65,8 @@ class SystemInfo(InfraSysSystemInfo):
         component_table_counts = component_type_count.copy()
         for component_type in system_component_counts:
             component_table_counts.pop(component_type)
+        for component_type in _COMPOSED_COMPONENT_TYPES:
+            component_table_counts.pop(component_type, None)
 
         system_table = Table(
             title="System",

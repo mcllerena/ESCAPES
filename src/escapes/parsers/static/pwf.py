@@ -19,14 +19,34 @@ from escapes.constants import (
 from escapes.models.static import (
     ACBus,
     ACBusTypes,
+    Area,
+    AreaInterchange,
+    BaseComponent,
+    BusShuntBank,
+    ControllableSeriesCompensator,
+    ConverterControl,
+    ConverterStation,
+    DCBus,
+    DCLineData,
     Generator,
     Line,
+    LineShuntBank,
     Load,
+    LTCTransformer,
+    PhaseShiftingTransformer,
     PowerFlowOption,
     ProgramConstant,
+    ShuntBank,
+    StaticVARCompensator,
+    SwitchedShunt,
     Transformer2W,
+    TransformerControl,
+    TwoTerminalLCCLine,
 )
 from escapes.models.static.enums import OptionState
+from escapes.parsers.static._branch_utils import (
+    exceeds_ltc_voltage_difference_threshold,
+)
 from escapes.system import PowerFlowCase
 
 _Record = dict[str, Any]
@@ -36,6 +56,7 @@ _PWF_BUS_TYPES = {
     2: ACBusTypes.REF,
     3: ACBusTypes.PQ,
 }
+_UNMODELED_SECTION_CODES = {"DCAR"}
 
 
 class _BranchData(TypedDict):
@@ -97,7 +118,7 @@ class PWFParser:
         path = Path(source)
         text = path.read_text(encoding="latin-1")
         field_order = self._schema["_dat"]["field_order"]
-        section_codes = set(field_order)
+        section_codes = set(field_order) | _UNMODELED_SECTION_CODES
         source_sections: dict[str, list[tuple[int, str]]] = {}
         current_section: str | None = None
 
@@ -139,6 +160,11 @@ class PWFParser:
                 parsed_records = self._parse_pair_records(
                     section, lines, ordered_fields, path
                 )
+            elif section == "DBSH":
+                raw_sections[section] = tuple(line for _, line in lines)
+                parsed_records = self._parse_dbsh_records(
+                    lines, fields, ordered_fields, path
+                )
             else:
                 parsed_records = []
                 for line_number, line in lines:
@@ -159,6 +185,67 @@ class PWFParser:
                     title = str(parsed_records[0].get("title_line", "")).strip()
 
         return PWFDocument(title=title, sections=records, raw_sections=raw_sections)
+
+    @classmethod
+    def _parse_dbsh_records(
+        cls,
+        lines: list[tuple[int, str]],
+        fields: dict[str, Any],
+        ordered_fields: list[str],
+        path: Path,
+    ) -> list[_Record]:
+        records: list[_Record] = []
+        current_record: _Record | None = None
+        reading_banks = False
+        for line_number, line in lines:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("("):
+                continue
+            if stripped.upper() == "FBAN":
+                reading_banks = False
+                continue
+            if reading_banks:
+                assert current_record is not None
+                try:
+                    current_record["banks"].append(
+                        cls._parse_dbsh_bank(line, len(records) - 1)
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise PWFParseError(
+                        f"{path}:{line_number}: invalid DBSH bank record: {exc}"
+                    ) from exc
+                continue
+
+            try:
+                current_record = cls._parse_record(line, fields, ordered_fields)
+            except (TypeError, ValueError) as exc:
+                raise PWFParseError(
+                    f"{path}:{line_number}: invalid DBSH controller record: {exc}"
+                ) from exc
+            if current_record is None:
+                continue
+            current_record["banks"] = []
+            records.append(current_record)
+            reading_banks = True
+        return records
+
+    @classmethod
+    def _parse_dbsh_bank(cls, line: str, parent_record_index: int) -> _Record:
+        return {
+            "parent_record_index": parent_record_index,
+            "bank_number": cls._parse_cell("bank_number", line[0:2].strip(), "", None),
+            "operation": cls._parse_cell("operation", line[4:5].strip(), "A", None),
+            "state": cls._parse_cell("state", line[6:7].strip(), "L", None),
+            "total_units": cls._parse_cell("total_units", line[8:11].strip(), 1, None),
+            "units_in_operation": cls._parse_cell(
+                "units_in_operation", line[12:15].strip(), 1, None
+            ),
+            "reactive_power_per_unit": cls._parse_cell(
+                "reactive_power_per_unit", line[16:22].strip(), 0.0, "MVAr"
+            ),
+            "mode": line[23:24].strip() or None,
+            "source_record": line,
+        }
 
     @staticmethod
     def _parse_pair_records(
@@ -313,10 +400,16 @@ class PWFParser:
             self._key(record.get("group")): record
             for record in document.sections.get("DGLT", ())
         }
-        areas = {
-            self._key(record.get("area_number")): str(record.get("name", "")).strip()
-            for record in document.sections.get("DARE", ())
-        }
+        area_records = document.sections.get("DARE", ())
+        area_components: dict[int, Area] = {}
+        for record in area_records:
+            area_number = self._integer(
+                record.get("area_number"), "DARE.area_number", path
+            )
+            if area_number in area_components:
+                raise PWFParseError(f"{path}: duplicate DARE area number {area_number}")
+            area_name = str(record.get("name", "")).strip() or f"Area {area_number}"
+            area_components[area_number] = Area(name=area_name, number=area_number)
 
         buses: dict[int, ACBus] = {}
         for record in bus_records:
@@ -327,11 +420,12 @@ class PWFParser:
             limit_group = self._key(record.get("voltage_limit_group"))
             limits = voltage_limits.get(limit_group, {})
             raw_name = str(record.get("name", "")).strip()
+            area_number = self._integer(record.get("area"), "DBAR.area", path)
             buses[number] = ACBus(
                 name=raw_name or f"Bus {number}",
                 number=number,
                 bus_type=self._bus_type(record.get("type"), path),
-                area=self._integer(record.get("area"), "DBAR.area", path),
+                area=area_number,
                 voltage_pu=self._float(record.get("voltage"), "DBAR.voltage", path),
                 angle_degrees=self._float(record.get("angle"), "DBAR.angle", path),
                 base_voltage_kv=base_voltages.get(base_group),
@@ -341,19 +435,50 @@ class PWFParser:
                 max_voltage_pu=self._optional_float(
                     limits.get("maximum_voltage_limit")
                 ),
-                area_name=areas.get(self._key(record.get("area"))) or None,
+                area_name=area_components[area_number].name
+                if area_number in area_components
+                else None,
+                area_component=area_components.get(area_number),
                 ext=self._source_ext("DBAR", record),
             )
 
-        components: list[
-            ACBus
-            | Generator
-            | Load
-            | Line
-            | Transformer2W
-            | PowerFlowOption
-            | ProgramConstant
-        ] = list(buses.values())
+        components: list[BaseComponent] = [
+            *area_components.values(),
+            *buses.values(),
+        ]
+        for record in area_records:
+            area_number = self._integer(
+                record.get("area_number"), "DARE.area_number", path
+            )
+            components.append(
+                AreaInterchange(
+                    name=f"area-interchange-{area_number}",
+                    area=area_components[area_number],
+                    net_interchange=self._float(
+                        record.get("net_interchange"),
+                        "DARE.net_interchange",
+                        path,
+                    ),
+                    min_net_interchange=self._float(
+                        record.get("minimum_net_interchange"),
+                        "DARE.minimum_net_interchange",
+                        path,
+                    ),
+                    max_net_interchange=self._float(
+                        record.get("maximum_net_interchange"),
+                        "DARE.maximum_net_interchange",
+                        path,
+                    ),
+                    ext=self._source_ext("DARE", record),
+                )
+            )
+        dger_by_bus: dict[int, _Record] = {}
+        for record in document.sections.get("DGER", ()):
+            number = self._integer(record.get("number"), "DGER.number", path)
+            self._referenced_bus(number, buses, "DGER.number", path)
+            if number in dger_by_bus:
+                raise PWFParseError(f"{path}: duplicate DGER generator bus {number}")
+            dger_by_bus[number] = record
         for index, record in enumerate(document.sections.get("DOPC", ()), start=1):
             option = str(record.get("option", "")).strip().upper()
             state_value = record.get("state")
@@ -449,7 +574,11 @@ class PWFParser:
                         base_power=power_base_mva,
                         total_units=total_units,
                         units_in_operation=online_units,
-                        ext=self._source_ext("DGEI", record),
+                        **self._dger_generator_fields(dger_by_bus.get(bus.number)),
+                        ext={
+                            **self._source_ext("DGEI", record),
+                            "dger_record": dger_by_bus.get(bus.number),
+                        },
                     )
                 )
         for record in bus_records:
@@ -462,7 +591,13 @@ class PWFParser:
             reactive = self._float(
                 record.get("reactive_generation"), "DBAR.reactive_generation", path
             )
-            if not active and not reactive and not record.get("type"):
+            dger_record = dger_by_bus.get(bus_number)
+            if (
+                not active
+                and not reactive
+                and not record.get("type")
+                and not dger_record
+            ):
                 continue
             components.append(
                 Generator(
@@ -470,6 +605,22 @@ class PWFParser:
                     bus=buses[bus_number],
                     active_power=active / power_base_mva,
                     reactive_power=reactive / power_base_mva,
+                    min_active_power=self._per_unit_power(
+                        self._optional_float(
+                            dger_record.get("min_active_generation")
+                            if dger_record
+                            else None
+                        ),
+                        power_base_mva,
+                    ),
+                    max_active_power=self._per_unit_power(
+                        self._optional_float(
+                            dger_record.get("max_active_generation")
+                            if dger_record
+                            else None
+                        ),
+                        power_base_mva,
+                    ),
                     active_power_base=power_base_mva,
                     reactive_power_base=power_base_mva,
                     min_reactive_power=self._per_unit_power(
@@ -481,7 +632,11 @@ class PWFParser:
                         power_base_mva,
                     ),
                     base_power=power_base_mva,
-                    ext=self._source_ext("DBAR", record),
+                    **self._dger_generator_fields(dger_record),
+                    ext={
+                        **self._source_ext("DBAR", record),
+                        "dger_record": dger_record,
+                    },
                 )
             )
 
@@ -549,6 +704,8 @@ class PWFParser:
             )
             raw_tap = self._optional_float(record.get("tap"))
             tap = raw_tap if raw_tap is not None else 1.0
+            min_tap = self._optional_float(record.get("tap_minimum"))
+            max_tap = self._optional_float(record.get("tap_maximum"))
             phase_shift = self._float(
                 record.get("phase_shift"), "DLIN.phase_shift", path
             )
@@ -559,10 +716,13 @@ class PWFParser:
                 and to_base is not None
                 and not math.isclose(from_base, to_base, rel_tol=1e-6)
             )
+            has_ltc_voltage_difference = exceeds_ltc_voltage_difference_threshold(
+                from_bus, to_bus
+            )
+            has_tap_limits = min_tap is not None or max_tap is not None
+            has_phase_shift = not math.isclose(phase_shift, 0.0, abs_tol=1e-9)
             is_transformer = (
-                has_voltage_change
-                or not math.isclose(tap, 1.0, rel_tol=1e-6)
-                or not math.isclose(phase_shift, 0.0, abs_tol=1e-9)
+                has_voltage_change or raw_tap is not None or has_phase_shift
             )
             circuit = str(record.get("dlin_circuit", "")).strip() or "1"
             common: _BranchData = {
@@ -594,14 +754,13 @@ class PWFParser:
                 ),
                 "ext": self._source_ext("DLIN", record),
             }
-            if is_transformer:
+            if has_tap_limits:
                 components.append(
-                    Transformer2W(
+                    LTCTransformer(
                         **common,
-                        tap_minimum_pu=self._optional_float(record.get("tap_minimum")),
-                        tap_maximum_pu=self._optional_float(record.get("tap_maximum")),
+                        min_tap_pu=min_tap,
+                        max_tap_pu=max_tap,
                         tap_pu=tap,
-                        phase_shift_degrees=phase_shift,
                         number_of_taps=self._optional_int(record.get("number_of_taps")),
                         controlled_bus=self._controlled_bus_reference(
                             record.get("controlled_bus"),
@@ -612,8 +771,505 @@ class PWFParser:
                         ),
                     )
                 )
+            elif has_phase_shift:
+                components.append(
+                    PhaseShiftingTransformer(
+                        **common,
+                        tap_pu=tap,
+                        phase_shift_degrees=phase_shift,
+                    )
+                )
+            elif has_ltc_voltage_difference:
+                components.append(
+                    LTCTransformer(
+                        **common,
+                        tap_pu=tap,
+                    )
+                )
+            elif is_transformer:
+                components.append(
+                    Transformer2W(
+                        **common,
+                        tap_pu=tap,
+                    )
+                )
             else:
                 components.append(Line(**common))
+
+        for record in document.sections.get("DBSH", ()):
+            from_bus = self._referenced_bus(
+                record.get("from_bus"), buses, "DBSH.from_bus", path
+            )
+            to_bus_value = record.get("to_bus")
+            to_bus = (
+                self._referenced_bus(to_bus_value, buses, "DBSH.to_bus", path)
+                if to_bus_value not in (None, "")
+                else None
+            )
+            controlled_bus = self._controlled_bus_reference(
+                record.get("controlled_bus"),
+                buses,
+                from_bus,
+                "DBSH.controlled_bus",
+                path,
+            )
+            extremity_bus = self._controlled_bus_reference(
+                record.get("extremity_bus"),
+                buses,
+                from_bus,
+                "DBSH.extremity_bus",
+                path,
+            )
+            bank_records = record.get("banks", [])
+            shunt_name = (
+                f"switched-shunt-{from_bus.number}-"
+                f"{to_bus.number if to_bus else 'bus'}-"
+                f"{str(record.get('dbsh_circuit', '1')).strip() or '1'}"
+            )
+            bank_components: list[ShuntBank] = []
+            for bank_index, bank in enumerate(bank_records, start=1):
+                bank_number = self._integer(
+                    bank.get("bank_number"), "DBSH_BANK.bank_number", path
+                )
+                bank_state = str(bank.get("state", "L")).strip().upper()
+                bank_type = LineShuntBank if to_bus is not None else BusShuntBank
+                bank_components.append(
+                    bank_type(
+                        name=f"{shunt_name}-bank-{bank_number}-{bank_index}",
+                        bank_number=bank_number,
+                        operation=str(bank.get("operation", "A")).strip().upper(),
+                        state=bank_state,
+                        available=bank_state != "D",
+                        total_units=self._integer(
+                            bank.get("total_units"), "DBSH_BANK.total_units", path
+                        ),
+                        units_in_operation=self._integer(
+                            bank.get("units_in_operation"),
+                            "DBSH_BANK.units_in_operation",
+                            path,
+                        ),
+                        reactive_power_per_unit=self._float(
+                            bank.get("reactive_power_per_unit"),
+                            "DBSH_BANK.reactive_power_per_unit",
+                            path,
+                        ),
+                        mode=bank.get("mode"),
+                        ext={"source_record": bank.get("source_record", "")},
+                    )
+                )
+            components.extend(bank_components)
+            components.append(
+                SwitchedShunt(
+                    name=shunt_name,
+                    from_bus=from_bus,
+                    to_bus=to_bus,
+                    circuit=str(record.get("dbsh_circuit", "1")).strip() or "1",
+                    control_mode=str(record.get("control_mode", "C")),
+                    min_voltage=self._dbsh_voltage(record.get("minimum_voltage")),
+                    max_voltage=self._dbsh_voltage(record.get("maximum_voltage")),
+                    controlled_bus=controlled_bus,
+                    initial_reactive_injection=self._float(
+                        record.get("initial_reactive_injection"),
+                        "DBSH.initial_reactive_injection",
+                        path,
+                    ),
+                    control_type=str(record.get("control_type", "C")),
+                    clear_dbar_data=str(record.get("clear_dbar_data", "N")),
+                    extremity_bus=extremity_bus,
+                    banks=bank_components,
+                    ext=self._source_ext("DBSH", record),
+                )
+            )
+
+        for record in document.sections.get("DCSC", ()):
+            from_bus = self._referenced_bus(
+                record.get("from_bus"), buses, "DCSC.from_bus", path
+            )
+            to_bus = self._referenced_bus(
+                record.get("to_bus"), buses, "DCSC.to_bus", path
+            )
+            state = str(record.get("state", "L")).strip().upper()
+            components.append(
+                ControllableSeriesCompensator(
+                    name=(
+                        f"csc-{from_bus.number}-{to_bus.number}-"
+                        f"{str(record.get('dcsc_circuit', '1')).strip() or '1'}"
+                    ),
+                    from_bus=from_bus,
+                    to_bus=to_bus,
+                    circuit=str(record.get("dcsc_circuit", "1")).strip() or "1",
+                    state=state,
+                    available=state != "D",
+                    owner=str(record.get("owner", "F")),
+                    bypass=str(record.get("bypass", "D")),
+                    min_reactance=self._float(
+                        record.get("min_reactance"), "DCSC.min_reactance", path
+                    ),
+                    max_reactance=self._float(
+                        record.get("max_reactance"), "DCSC.max_reactance", path
+                    ),
+                    initial_reactance=self._optional_float(
+                        record.get("initial_reactance")
+                    ),
+                    control_mode=str(record.get("control_mode", "X")),
+                    specified_value=self._optional_float(record.get("specified_value")),
+                    measurement_bus=self._controlled_bus_reference(
+                        record.get("measurement_terminal"),
+                        buses,
+                        from_bus,
+                        "DCSC.measurement_terminal",
+                        path,
+                    ),
+                    number_of_stages=self._optional_int(record.get("number_of_stages")),
+                    capacity=self._float(
+                        record.get("dcsc_capacity"), "DCSC.dcsc_capacity", path
+                    ),
+                    ext=self._source_ext("DCSC", record),
+                )
+            )
+
+        for record in document.sections.get("DCER", ()):
+            bus = self._referenced_bus(record.get("bus"), buses, "DCER.bus", path)
+            controlled_bus_value = record.get("controlled_bus")
+            controlled_bus = (
+                self._referenced_bus(
+                    controlled_bus_value, buses, "DCER.controlled_bus", path
+                )
+                if controlled_bus_value not in (None, "")
+                else None
+            )
+            group = self._integer(record.get("group"), "DCER.group", path)
+            components.append(
+                StaticVARCompensator(
+                    name=f"svc-{bus.number}-{group}",
+                    bus=bus,
+                    group=group,
+                    units=self._positive_int(record.get("units"), default=1),
+                    controlled_bus=controlled_bus,
+                    slope=self._optional_float(record.get("slope")),
+                    reactive_generation=self._optional_float(
+                        record.get("reactive_generation")
+                    ),
+                    min_reactive_generation=self._optional_float(
+                        record.get("min_reactive_generation")
+                    ),
+                    max_reactive_generation=self._optional_float(
+                        record.get("max_reactive_generation")
+                    ),
+                    control_mode=str(record.get("control_mode", "I")),
+                    state=str(record.get("state", "L")),
+                    available=str(record.get("state", "L")).upper() != "D",
+                    ext=self._source_ext("DCER", record),
+                )
+            )
+
+        transformers_by_key: dict[tuple[int, int, str], list[Transformer2W]] = {}
+        for component in components:
+            if not isinstance(component, Transformer2W):
+                continue
+            key = self._transformer_reference_key(
+                component.from_bus, component.to_bus, component.circuit
+            )
+            transformers_by_key.setdefault(key, []).append(component)
+
+        for record in document.sections.get("DCTR", ()):
+            from_bus = self._referenced_bus(
+                record.get("from_bus"), buses, "DCTR.from_bus", path
+            )
+            to_bus = self._referenced_bus(
+                record.get("to_bus"), buses, "DCTR.to_bus", path
+            )
+            circuit = str(record.get("dctr_circuit", "1")).strip() or "1"
+            key = self._transformer_reference_key(from_bus, to_bus, circuit)
+            matches = transformers_by_key.get(key, [])
+            if not matches:
+                raise PWFParseError(
+                    f"{path}: DCTR references no transformer for buses "
+                    f"{from_bus.number}-{to_bus.number} circuit {circuit}"
+                )
+            if len(matches) > 1:
+                raise PWFParseError(
+                    f"{path}: DCTR reference for buses "
+                    f"{from_bus.number}-{to_bus.number} circuit {circuit} "
+                    "matches multiple transformers"
+                )
+            components.append(
+                TransformerControl(
+                    name=(
+                        f"transformer-control-{from_bus.number}-{to_bus.number}-"
+                        f"{circuit}"
+                    ),
+                    from_bus=from_bus,
+                    to_bus=to_bus,
+                    circuit=circuit,
+                    transformer=matches[0],
+                    min_voltage=self._optional_float(record.get("minimum_voltage")),
+                    max_voltage=self._optional_float(record.get("maximum_voltage")),
+                    voltage_control_type=str(record.get("voltage_control_type", "C")),
+                    phase_mode=str(record.get("phase_mode", "C")),
+                    min_phase_shift=self._optional_float(
+                        record.get("minimum_phase_shift")
+                    ),
+                    max_phase_shift=self._optional_float(
+                        record.get("maximum_phase_shift")
+                    ),
+                    phase_control_type=str(record.get("phase_control_type", "F")),
+                    specified_value=self._optional_float(record.get("specified_value")),
+                    measurement_bus=self._controlled_bus_reference(
+                        record.get("measurement_terminal"),
+                        buses,
+                        from_bus,
+                        "DCTR.measurement_terminal",
+                        path,
+                    ),
+                    number_of_taps=self._positive_int(
+                        record.get("number_of_taps"), default=99
+                    ),
+                    curve_id=str(record.get("curve_id", "")).strip() or None,
+                    ext=self._source_ext("DCTR", record),
+                )
+            )
+
+        dc_buses: dict[int, DCBus] = {}
+        for record in document.sections.get("DCBA", ()):
+            number = self._integer(record.get("number"), "DCBA.number", path)
+            if number in dc_buses:
+                raise PWFParseError(f"{path}: duplicate DCBA bus number {number}")
+            name = str(record.get("name", "")).strip()
+            bus = DCBus(
+                name=name or f"DC bus {number}",
+                number=number,
+                polarity=str(record.get("polarity", "0")),
+                bus_type=self._integer(record.get("type"), "DCBA.type", path),
+                voltage_limit_group=self._integer(
+                    record.get("voltage_limit_group"), "DCBA.voltage_limit_group", path
+                ),
+                voltage=self._optional_float(record.get("voltage")),
+                ground_electrode_resistance=self._optional_float(
+                    record.get("ground_electrode_resistance")
+                ),
+                dc_link_number=self._integer(
+                    record.get("dc_link_number"), "DCBA.dc_link_number", path
+                ),
+                ext=self._source_ext("DCBA", record),
+            )
+            dc_buses[number] = bus
+            components.append(bus)
+
+        dc_link_data: dict[int, DCLineData] = {}
+        for record in document.sections.get("DELO", ()):
+            number = self._integer(record.get("number"), "DELO.number", path)
+            if number in dc_link_data:
+                raise PWFParseError(f"{path}: duplicate DELO link number {number}")
+            state = str(record.get("state", "L")).strip().upper()
+            link_data = DCLineData(
+                name=str(record.get("name", "")).strip() or f"DC link {number}",
+                number=number,
+                voltage=self._optional_float(record.get("voltage")),
+                power_base=self._optional_float(record.get("power_base")),
+                himvar_mode=str(record.get("himvar_mode", "N")),
+                state=state,
+                available=state != "D",
+                ext=self._source_ext("DELO", record),
+            )
+            dc_link_data[number] = link_data
+            components.append(link_data)
+
+        converter_stations: dict[int, ConverterStation] = {}
+        stations_by_dc_bus: dict[int, list[ConverterStation]] = {}
+        for record in document.sections.get("DCNV", ()):
+            number = self._integer(record.get("number"), "DCNV.number", path)
+            if number in converter_stations:
+                raise PWFParseError(f"{path}: duplicate DCNV converter number {number}")
+            ac_bus = self._referenced_bus(
+                record.get("ac_bus"), buses, "DCNV.ac_bus", path
+            )
+            dc_bus_number = self._integer(record.get("dc_bus"), "DCNV.dc_bus", path)
+            if dc_bus_number not in dc_buses:
+                raise PWFParseError(
+                    f"{path}: DCNV.dc_bus references missing DC bus {dc_bus_number}"
+                )
+            neutral_number = self._optional_int(record.get("neutral_bus"))
+            neutral_bus = None
+            if neutral_number:
+                if neutral_number not in dc_buses:
+                    raise PWFParseError(
+                        f"{path}: DCNV.neutral_bus references missing DC bus "
+                        f"{neutral_number}"
+                    )
+                neutral_bus = dc_buses[neutral_number]
+            station = ConverterStation(
+                name=f"converter-{number}",
+                number=number,
+                ac_bus=ac_bus,
+                dc_bus=dc_buses[dc_bus_number],
+                neutral_bus=neutral_bus,
+                mode=str(record.get("mode", "")).strip().upper(),
+                bridges=self._integer(
+                    record.get("six_pulse_bridges"), "DCNV.six_pulse_bridges", path
+                ),
+                current=self._float(record.get("current"), "DCNV.current", path),
+                commutation_reactance=self._float(
+                    record.get("commutation_reactance"),
+                    "DCNV.commutation_reactance",
+                    path,
+                ),
+                secondary_voltage=self._float(
+                    record.get("secondary_voltage"), "DCNV.secondary_voltage", path
+                ),
+                transformer_power=self._float(
+                    record.get("transformer_power"), "DCNV.transformer_power", path
+                ),
+                reactor_resistance=self._optional_float(
+                    record.get("reactor_resistance")
+                ),
+                reactor_inductance=self._float(
+                    record.get("reactor_inductance"), "DCNV.reactor_inductance", path
+                ),
+                ccc_capacitance=self._float(
+                    record.get("ccc_capacitance"), "DCNV.ccc_capacitance", path
+                ),
+                frequency=self._float(record.get("frequency"), "DCNV.frequency", path),
+                ext=self._source_ext("DCNV", record),
+            )
+            converter_stations[number] = station
+            stations_by_dc_bus.setdefault(dc_bus_number, []).append(station)
+            components.append(station)
+
+        converter_controls: dict[int, ConverterControl] = {}
+        for record in document.sections.get("DCCV", ()):
+            number = self._integer(record.get("number"), "DCCV.number", path)
+            if number in converter_controls:
+                raise PWFParseError(f"{path}: duplicate DCCV control number {number}")
+            if number not in converter_stations:
+                raise PWFParseError(
+                    f"{path}: DCCV.number references missing converter {number}"
+                )
+            steps_value = self._optional_float(record.get("transformer_tap_steps"))
+            control = ConverterControl(
+                name=f"converter-control-{number}",
+                converter=converter_stations[number],
+                slack=str(record.get("slack", "N")),
+                inverter_control_mode=str(
+                    record.get("inverter_control_mode", "")
+                ).strip()
+                or None,
+                converter_control_type=str(
+                    record.get("converter_control_type", "")
+                ).strip(),
+                specified_value=self._optional_float(record.get("specified_value")),
+                current_margin=self._float(
+                    record.get("current_margin"), "DCCV.current_margin", path
+                ),
+                max_overcurrent=self._float(
+                    record.get("maximum_overcurrent"),
+                    "DCCV.maximum_overcurrent",
+                    path,
+                ),
+                converter_angle=self._float(
+                    record.get("converter_angle"), "DCCV.converter_angle", path
+                ),
+                min_converter_angle=self._float(
+                    record.get("minimum_converter_angle"),
+                    "DCCV.minimum_converter_angle",
+                    path,
+                ),
+                max_converter_angle=self._float(
+                    record.get("maximum_converter_angle"),
+                    "DCCV.maximum_converter_angle",
+                    path,
+                ),
+                min_transformer_tap=self._optional_float(
+                    record.get("minimum_transformer_tap")
+                ),
+                max_transformer_tap=self._optional_float(
+                    record.get("maximum_transformer_tap")
+                ),
+                transformer_tap_steps=steps_value,
+                power_control_min_dc_voltatge=self._float(
+                    record.get("dc_voltage_minimum_for_power_control"),
+                    "DCCV.dc_voltage_minimum_for_power_control",
+                    path,
+                ),
+                tap_himvar_mode=str(record.get("tap_himvar_mode", "")).strip() or None,
+                tap_reduced_voltage_mode=self._optional_float(
+                    record.get("tap_reduced_voltage_mode")
+                ),
+                ext=self._source_ext("DCCV", record),
+            )
+            converter_controls[number] = control
+            components.append(control)
+
+        dc_lines = document.sections.get("DCLI", ())
+        for record in dc_lines:
+            from_number = self._integer(record.get("from_bus"), "DCLI.from_bus", path)
+            to_number = self._integer(record.get("to_bus"), "DCLI.to_bus", path)
+            if from_number not in dc_buses:
+                raise PWFParseError(
+                    f"{path}: DCLI.from_bus references missing DC bus {from_number}"
+                )
+            if to_number not in dc_buses:
+                raise PWFParseError(
+                    f"{path}: DCLI.to_bus references missing DC bus {to_number}"
+                )
+            from_bus = dc_buses[from_number]
+            to_bus = dc_buses[to_number]
+            rectifiers = [
+                station
+                for station in (
+                    *stations_by_dc_bus.get(from_number, ()),
+                    *stations_by_dc_bus.get(to_number, ()),
+                )
+                if station.mode == "R"
+            ]
+            inverters = [
+                station
+                for station in (
+                    *stations_by_dc_bus.get(from_number, ()),
+                    *stations_by_dc_bus.get(to_number, ()),
+                )
+                if station.mode == "I"
+            ]
+            if len(rectifiers) != 1 or len(inverters) != 1:
+                raise PWFParseError(
+                    f"{path}: DCLI {from_number}-{to_number} must resolve to "
+                    "exactly one rectifier and one inverter converter"
+                )
+            link_numbers = {
+                bus.dc_link_number for bus in (from_bus, to_bus) if bus.dc_link_number
+            }
+            if len(link_numbers) > 1:
+                raise PWFParseError(
+                    f"{path}: DCLI {from_number}-{to_number} connects "
+                    "different DC links"
+                )
+            link_data = (
+                dc_link_data.get(next(iter(link_numbers))) if link_numbers else None
+            )
+            circuit = str(record.get("dcli_circuit", "")).strip() or "1"
+            rectifier = rectifiers[0]
+            inverter = inverters[0]
+            components.append(
+                TwoTerminalLCCLine(
+                    name=f"dc-line-{from_number}-{to_number}-{circuit}",
+                    from_bus=from_bus,
+                    to_bus=to_bus,
+                    circuit=circuit,
+                    resistance=self._float(
+                        record.get("resistance"), "DCLI.resistance", path
+                    ),
+                    inductance=self._float(
+                        record.get("inductance"), "DCLI.inductance", path
+                    ),
+                    capacity=self._float(record.get("capacity"), "DCLI.capacity", path),
+                    line_data=link_data,
+                    rectifier=rectifier,
+                    inverter=inverter,
+                    rectifier_control=converter_controls.get(rectifier.number),
+                    inverter_control=converter_controls.get(inverter.number),
+                    ext=self._source_ext("DCLI", record),
+                )
+            )
 
         system = PowerFlowCase(name=document.title or path.stem)
         system.add_components(*components)
@@ -628,6 +1284,52 @@ class PWFParser:
         return {"source": "PWF", "section": section, "record": record}
 
     @staticmethod
+    def _dger_generator_fields(record: _Record | None) -> dict[str, Any]:
+        if record is None:
+            return {}
+        return {
+            "participation_factor_percent": PWFParser._optional_float(
+                record.get("participation_factor")
+            ),
+            "remote_control_participation_factor_percent": PWFParser._optional_float(
+                record.get("remote_control_participation_factor")
+            ),
+            "nominal_power_factor": PWFParser._optional_float(
+                record.get("nominal_power_factor")
+            ),
+            "armature_service_factor_percent": PWFParser._optional_float(
+                record.get("armature_service_factor")
+            ),
+            "rotor_service_factor_percent": PWFParser._optional_float(
+                record.get("rotor_service_factor")
+            ),
+            "load_angle_degrees": PWFParser._optional_float(record.get("load_angle")),
+            "machine_reactance_percent": PWFParser._optional_float(
+                record.get("machine_reactance")
+            ),
+            "nominal_apparent_power": PWFParser._optional_float(
+                record.get("nominal_apparent_power")
+            ),
+        }
+
+    @staticmethod
+    def _dbsh_voltage(value: Any) -> float | None:
+        if value is None or value == "":
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            try:
+                parsed = float(stripped.replace(",", "."))
+            except ValueError:
+                return None
+            if "." not in stripped and "," not in stripped:
+                parsed /= 1000.0
+            return parsed
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value)
+
+    @staticmethod
     def _float(value: Any, field: str, path: Path) -> float:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise PWFParseError(f"{path}: {field} must be numeric, got {value!r}")
@@ -637,9 +1339,16 @@ class PWFParser:
     def _optional_float(value: Any) -> float | None:
         if value is None or value == "":
             return None
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if isinstance(value, bool):
             return None
-        return float(value)
+        if isinstance(value, (int, float)):
+            return float(value)
+        if isinstance(value, str):
+            try:
+                return float(value.strip().replace(",", "."))
+            except ValueError:
+                return None
+        return None
 
     @staticmethod
     def _scaled_optional_float(value: Any, factor: int) -> float | None:
@@ -662,9 +1371,16 @@ class PWFParser:
 
     @staticmethod
     def _integer(value: Any, field: str, path: Path) -> int:
-        if isinstance(value, bool) or not isinstance(value, int):
+        if isinstance(value, bool):
             raise PWFParseError(f"{path}: {field} must be an integer, got {value!r}")
-        return value
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str):
+            try:
+                return int(value.strip())
+            except ValueError:
+                pass
+        raise PWFParseError(f"{path}: {field} must be an integer, got {value!r}")
 
     @staticmethod
     def _bus_type(value: Any, path: Path) -> ACBusTypes:
@@ -678,13 +1394,21 @@ class PWFParser:
     def _optional_int(value: Any) -> int | None:
         if value is None or value == "":
             return None
-        if isinstance(value, bool) or not isinstance(value, int):
+        if isinstance(value, bool):
             return None
-        return value
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str):
+            try:
+                return int(value.strip())
+            except ValueError:
+                return None
+        return None
 
     @staticmethod
     def _positive_int(value: Any, default: int) -> int:
-        return value if isinstance(value, int) and value > 0 else default
+        parsed = PWFParser._optional_int(value)
+        return parsed if parsed is not None and parsed > 0 else default
 
     @staticmethod
     def _referenced_bus(
@@ -694,6 +1418,16 @@ class PWFParser:
         if bus_number not in buses:
             raise PWFParseError(f"{path}: {field} references missing bus {bus_number}")
         return buses[bus_number]
+
+    @staticmethod
+    def _transformer_reference_key(
+        from_bus: ACBus, to_bus: ACBus, circuit: str
+    ) -> tuple[int, int, str]:
+        return (
+            min(from_bus.number, to_bus.number),
+            max(from_bus.number, to_bus.number),
+            circuit,
+        )
 
     @staticmethod
     def _controlled_bus_reference(

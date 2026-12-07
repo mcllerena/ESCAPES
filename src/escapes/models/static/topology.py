@@ -29,8 +29,18 @@ class Area(AggregationTopology):
     """An operating or geographic area containing buses."""
 
     number: PositiveInt | None = None
+    area_switch_id: int | None = None
     peak_active_power: Annotated[float, Unit("pu", base="active_power_base")] = 0.0
     peak_reactive_power: Annotated[float, Unit("pu", base="reactive_power_base")] = 0.0
+
+
+class AreaInterchange(Topology):
+    """Active-power interchange targets and limits for an area."""
+
+    area: Area
+    net_interchange: Annotated[float, Unit("MW")] = 0.0
+    min_net_interchange: Annotated[float, Unit("MW")] = 0.0
+    max_net_interchange: Annotated[float, Unit("MW")] = 0.0
 
 
 class LoadZone(AggregationTopology):
