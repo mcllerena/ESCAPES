@@ -30,7 +30,7 @@ class Line(ACBranch):
     """An AC transmission line."""
 
 
-class Transformer(ACBranch):
+class Transformer2W(ACBranch):
     """A two-winding transformer represented by a PWF branch record."""
 
     tap_pu: Annotated[float, Unit("pu")] = 1.0

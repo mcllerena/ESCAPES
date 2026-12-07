@@ -1,7 +1,7 @@
 """Static power-system component models."""
 
 from escapes.models.static.base import BaseComponent
-from escapes.models.static.branch import ACBranch, Branch, Line, Transformer
+from escapes.models.static.branch import ACBranch, Branch, Line, Transformer2W
 from escapes.models.static.bus import ACBus
 from escapes.models.static.control import PowerFlowOption, ProgramConstant
 from escapes.models.static.enums import OptionState
@@ -31,5 +31,5 @@ __all__ = [
     "PowerFlowOption",
     "ProgramConstant",
     "Topology",
-    "Transformer",
+    "Transformer2W",
 ]

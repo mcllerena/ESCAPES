@@ -7,7 +7,7 @@ from escapes.models.static import (
     Load,
     PowerFlowOption,
     ProgramConstant,
-    Transformer,
+    Transformer2W,
 )
 from escapes.parsers.static import parse_pwf
 
@@ -25,6 +25,6 @@ buses = [n for n in system.get_components(ACBus)]
 gens = [n for n in system.get_components(Generator)]
 lines = [n for n in system.get_components(Line)]
 loads = [n for n in system.get_components(Load)]
-transformers = [n for n in system.get_components(Transformer)]
+transformers = [n for n in system.get_components(Transformer2W)]
 program_constants = [n for n in system.get_components(ProgramConstant)]
 pf_options = [n for n in system.get_components(PowerFlowOption)]

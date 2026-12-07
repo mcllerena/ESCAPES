@@ -12,7 +12,7 @@ from escapes.models.static import (
     Line,
     LoadZone,
     Topology,
-    Transformer,
+    Transformer2W,
 )
 
 
@@ -38,7 +38,7 @@ def test_line_and_transformer_share_ac_branch_parameters() -> None:
     from_bus = ACBus(name="bus-1", number=1)
     to_bus = ACBus(name="bus-2", number=2)
     line = Line(name="line-1", from_bus=from_bus, to_bus=to_bus, resistance_pu=0.01)
-    transformer = Transformer(
+    transformer = Transformer2W(
         name="transformer-1",
         from_bus=from_bus,
         to_bus=to_bus,

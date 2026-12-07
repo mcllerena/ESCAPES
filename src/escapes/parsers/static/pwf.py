@@ -23,7 +23,7 @@ from escapes.models.static import (
     Load,
     PowerFlowOption,
     ProgramConstant,
-    Transformer,
+    Transformer2W,
 )
 from escapes.models.static.enums import OptionState
 from escapes.system import PWFSystem
@@ -341,7 +341,7 @@ class PWFParser:
             | Generator
             | Load
             | Line
-            | Transformer
+            | Transformer2W
             | PowerFlowOption
             | ProgramConstant
         ] = list(buses.values())
@@ -570,7 +570,7 @@ class PWFParser:
             }
             if is_transformer:
                 components.append(
-                    Transformer(
+                    Transformer2W(
                         **common,
                         tap_minimum_pu=self._optional_float(record.get("tap_minimum")),
                         tap_maximum_pu=self._optional_float(record.get("tap_maximum")),

@@ -40,6 +40,7 @@ dependencies = [
     { name = "infrasys" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pandas" },
     { name = "r2x-core" },
 ]
 
@@ -56,6 +57,7 @@ requires-dist = [
     { name = "infrastore" },
     { name = "infrasys" },
     { name = "numpy" },
+    { name = "pandas", specifier = ">=3.1.2" },
     { name = "prek", marker = "extra == 'dev'", specifier = ">=0.3,<1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "r2x-core" },

@@ -13,7 +13,7 @@ from escapes.models.static import (
     OptionState,
     PowerFlowOption,
     ProgramConstant,
-    Transformer,
+    Transformer2W,
 )
 from escapes.parsers.static.pwf import PWFDocument, PWFParseError, PWFParser
 from escapes.system import PWFSystem, UnitSystem
@@ -37,10 +37,10 @@ def test_parse_nine_bus_case_into_infrasys_components() -> None:
     assert len(list(system.get_components(Generator))) == 2
     assert len(list(system.get_components(Load))) == 5
     assert len(list(system.get_components(Line))) == 8
-    assert len(list(system.get_components(Transformer))) == 2
+    assert len(list(system.get_components(Transformer2W))) == 2
     buses = {bus.number: bus for bus in system.get_components(ACBus)}
     line = next(system.get_components(Line))
-    transformer = next(system.get_components(Transformer))
+    transformer = next(system.get_components(Transformer2W))
     assert all(
         generator.bus is buses[generator.bus.number]
         for generator in system.get_components(Generator)
@@ -94,7 +94,7 @@ def test_transformer_controlled_bus_resolves_signed_bus_id() -> None:
     system = PWFParser().parse(_FIXTURES / "d_33nodes.pwf")
     transformer = next(
         transformer
-        for transformer in system.get_components(Transformer)
+        for transformer in system.get_components(Transformer2W)
         if transformer.from_bus.number == 839 and transformer.to_bus.number == 840
     )
     bus_840 = next(bus for bus in system.get_components(ACBus) if bus.number == 840)
