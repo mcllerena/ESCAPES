@@ -21,7 +21,7 @@ class ACBranch(Branch):
 
     resistance_pu: Annotated[float, Unit("pu")] = 0.0
     reactance_pu: Annotated[float, Unit("pu")] = 0.0
-    susceptance_mvar: Annotated[float, Unit("MVAr")] = 0.0
+    susceptance: Annotated[float, Unit("MVAr")] = 0.0
     normal_capacity_mva: Annotated[float | None, Unit("MVA")] = None
     emergency_capacity_mva: Annotated[float | None, Unit("MVA")] = None
 

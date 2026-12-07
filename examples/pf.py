@@ -1,4 +1,4 @@
-"""Run Newton-Raphson AC power flow on the bundled 9-bus case."""
+"""Run AC power flow solvers on test cases."""
 
 from pathlib import Path
 
@@ -9,13 +9,13 @@ from escapes.printing import (
     get_line_results,
     get_transformer_results,
 )
-from escapes.solvers import NewtonRaphsonACPF
+from escapes.solvers import FastDecoupledNewtonRaphsonACPF
 
 case_path = (
     Path(__file__).resolve().parents[1] / "tests" / "data" / "pwf" / "d_9nodes.pwf"
 )
 system = parse_pwf(case_path)
-result = NewtonRaphsonACPF(
+result = FastDecoupledNewtonRaphsonACPF(
     max_iterations=20,
     tolerance=1e-6,
     print_iterations=True,

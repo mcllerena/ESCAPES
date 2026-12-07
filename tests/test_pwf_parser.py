@@ -7,6 +7,7 @@ from infrasys import System
 
 from escapes.models.static import (
     ACBus,
+    ACBusTypes,
     Generator,
     Line,
     Load,
@@ -112,6 +113,120 @@ def test_generator_and_load_power_are_stored_in_per_unit() -> None:
     assert load.active_power == pytest.approx(0.55)
     assert "active_power='2.302 pu'" in repr(generator)
     assert "active_power_mw" not in repr(generator)
+
+
+def test_parser_rejects_malformed_schema_and_pair_records(tmp_path: Path) -> None:
+    for index, schema_text in enumerate(
+        ("{", "[]", "{}", '{"_dat": {}}', '{"_dat": {"field_order": []}}')
+    ):
+        schema_path = tmp_path / f"schema-{index}.json"
+        schema_path.write_text(schema_text, encoding="utf-8")
+        with pytest.raises(PWFParseError):
+            PWFParser(schema_path)
+
+    with pytest.raises(PWFParseError, match="exactly two"):
+        PWFParser._parse_pair_records("DCTE", [], ["mnemonic"], tmp_path / "case.pwf")
+    with pytest.raises(PWFParseError, match="key/value pairs"):
+        PWFParser._parse_pair_records(
+            "DCTE",
+            [(1, "BASE 100 EXTRA")],
+            ["mnemonic", "value"],
+            tmp_path / "case.pwf",
+        )
+    with pytest.raises(PWFParseError, match="not numeric"):
+        PWFParser._parse_pair_records(
+            "DCTE", [(1, "BASE nope")], ["mnemonic", "value"], tmp_path / "case.pwf"
+        )
+
+
+def test_parser_cell_and_implicit_decimal_helpers_cover_edge_cases() -> None:
+    parse_cell = PWFParser._parse_cell
+    assert parse_cell("name", "", "default", None) == "default"
+    assert parse_cell("name", "", "", "MW") is None
+    assert parse_cell("controlled_bus", "from bus", None, None) is None
+    assert parse_cell("value", "12,5", 0.0, "MW") == pytest.approx(12.5)
+    assert parse_cell("text", "raw", None, None) == "raw"
+    assert parse_cell("value", "123", 0.0, None, decimal_places=2) == pytest.approx(
+        1.23
+    )
+    assert PWFParser._implicit_decimal_places(None, 1, 5) == 0
+    assert PWFParser._implicit_decimal_places("plain text", 1, 5) == 0
+    assert (
+        PWFParser._implicit_decimal_places(
+            "implicit decimal point between columns 2 and 3", 1, 5
+        )
+        == 3
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        PWFParser._implicit_decimal_places(
+            "implicit decimal point between columns 2 and 4", 1, 5
+        )
+    with pytest.raises(ValueError, match="not an integer"):
+        parse_cell("count", "1.5", 0, None)
+
+
+def test_parser_numeric_and_bus_reference_helpers() -> None:
+    bus = ACBus(name="bus-1", number=1)
+    buses = {1: bus}
+
+    assert PWFParser._optional_float(None) is None
+    assert PWFParser._optional_float(True) is None
+    assert PWFParser._optional_int(None) is None
+    assert PWFParser._scaled_optional_float(2, 10) == 20
+    assert PWFParser._per_unit_power(None, 100.0) is None
+    assert PWFParser._power_base_mva((), Path("case.pwf")) == 100.0
+    assert PWFParser._optional_int(False) is None
+    assert PWFParser._positive_int(0, 3) == 3
+    assert PWFParser._controlled_bus_reference(None, buses, bus, "bus", Path()) is None
+    with pytest.raises(PWFParseError, match="must be numeric"):
+        PWFParser._float(True, "field", Path("case.pwf"))
+    with pytest.raises(PWFParseError, match="must be an integer"):
+        PWFParser._integer(True, "field", Path("case.pwf"))
+    assert (
+        PWFParser._controlled_bus_reference("from bus", buses, bus, "bus", Path())
+        is bus
+    )
+    assert PWFParser._controlled_bus_reference(0, buses, bus, "bus", Path()) is None
+    assert PWFParser._controlled_bus_reference(-1, buses, bus, "bus", Path()) is bus
+    with pytest.raises(PWFParseError, match="missing bus"):
+        PWFParser._referenced_bus(2, buses, "bus", Path("case.pwf"))
+    with pytest.raises(PWFParseError, match="greater than zero"):
+        PWFParser._power_base_mva(
+            ({"mnemonic": "BASE", "value": 0.0},), Path("case.pwf")
+        )
+
+
+def test_parser_record_helpers_reject_invalid_schema_and_skip_empty_records() -> None:
+    parse_record = PWFParser._parse_record
+
+    with pytest.raises(ValueError, match="missing schema"):
+        parse_record("", {}, ["field"])
+    with pytest.raises(ValueError, match="missing column"):
+        parse_record("", {"field": {}}, ["field"])
+    with pytest.raises(ValueError, match="invalid column span"):
+        parse_record("", {"field": {"column": {"start": 0, "end": 2}}}, ["field"])
+    assert (
+        parse_record(
+            "   ",
+            {"field": {"column": {"start": 1, "end": 2}, "default": None}},
+            ["field"],
+        )
+        is None
+    )
+    assert PWFParser._parse_cell("text", "raw", 0, None) == "raw"
+    with pytest.raises(ValueError, match="not an integer"):
+        PWFParser._parse_cell("bus", "invalid", None, None)
+    with pytest.raises(ValueError, match="not numeric"):
+        PWFParser._parse_cell("value", "invalid", None, "MW")
+
+
+def test_pwf_bus_type_codes_map_to_ac_bus_enums() -> None:
+    assert PWFParser._bus_type(0, Path("case.pwf")) is ACBusTypes.PQ
+    assert PWFParser._bus_type(1, Path("case.pwf")) is ACBusTypes.PV
+    assert PWFParser._bus_type(2, Path("case.pwf")) is ACBusTypes.REF
+    assert PWFParser._bus_type(3, Path("case.pwf")) is ACBusTypes.PQ
+    with pytest.raises(PWFParseError, match="unsupported DBAR.type 4"):
+        PWFParser._bus_type(4, Path("case.pwf"))
 
 
 def test_power_repr_rounds_to_four_decimal_places_without_changing_value() -> None:

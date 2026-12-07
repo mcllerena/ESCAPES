@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import PositiveInt
 from r2x_core.units import Unit
 
+from escapes.models.static.enums import ACBusTypes
 from escapes.models.static.topology import Arc, Topology
 
 
@@ -12,7 +13,7 @@ class ACBus(Topology):
     """A node in an AC power network."""
 
     number: PositiveInt
-    bus_type: int = 0
+    bus_type: ACBusTypes = ACBusTypes.PQ
     area: int = 1
     voltage_pu: Annotated[float, Unit("pu", base="base_voltage_kv")] = 1.0
     angle_degrees: Annotated[float, Unit("deg")] = 0.0

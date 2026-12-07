@@ -8,6 +8,7 @@ from escapes.models.static import (
     ACBus,
     Arc,
     Area,
+    BaseComponent,
     Branch,
     Line,
     LoadZone,
@@ -25,6 +26,12 @@ def test_ac_bus_and_branch_use_shared_topology_models() -> None:
     assert isinstance(branch, Arc)
     assert branch.from_bus is bus_1
     assert branch.to_bus is bus_2
+
+
+def test_base_component_preserves_non_numeric_unit_display_values() -> None:
+    value = "unknown pu"
+
+    assert BaseComponent._round_unit_display(value) == value
 
 
 def test_branch_rejects_numeric_bus_ids() -> None:
@@ -55,11 +62,11 @@ def test_line_and_transformer_share_ac_branch_parameters() -> None:
 
 
 def test_aggregation_topologies_have_named_ids_and_unit_aware_peaks() -> None:
-    area = Area(name="area-1", number=1, peak_active_power_mw=100.0)
-    zone = LoadZone(name="zone-1", number=2, peak_reactive_power_mvar=25.0)
+    area = Area(name="area-1", number=1, peak_active_power=100.0)
+    zone = LoadZone(name="zone-1", number=2, peak_reactive_power=25.0)
 
-    assert area.peak_active_power_mw == 100.0
-    assert zone.peak_reactive_power_mvar == 25.0
+    assert area.peak_active_power == 100.0
+    assert zone.peak_reactive_power == 25.0
 
 
 @pytest.mark.parametrize("number", [0, -1])

@@ -1,5 +1,10 @@
 """Power-system solvers."""
 
+from escapes.solvers.fdnr import (
+    FastDecoupledIteration,
+    FastDecoupledNewtonRaphsonACPF,
+    FastDecoupledResult,
+)
 from escapes.solvers.nr import (
     ACBranchPowerFlowResult,
     ACBusPowerFlowResult,
@@ -17,6 +22,9 @@ __all__ = [
     "ACBusPowerFlowResult",
     "ACGeneratorPowerFlowResult",
     "ACPFResult",
+    "FastDecoupledIteration",
+    "FastDecoupledNewtonRaphsonACPF",
+    "FastDecoupledResult",
     "NewtonRaphsonACPF",
     "NewtonRaphsonIteration",
     "NewtonRaphsonSettings",

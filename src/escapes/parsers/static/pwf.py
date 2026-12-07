@@ -18,6 +18,7 @@ from escapes.constants import (
 )
 from escapes.models.static import (
     ACBus,
+    ACBusTypes,
     Generator,
     Line,
     Load,
@@ -29,6 +30,12 @@ from escapes.models.static.enums import OptionState
 from escapes.system import PWFSystem
 
 _Record = dict[str, Any]
+_PWF_BUS_TYPES = {
+    0: ACBusTypes.PQ,
+    1: ACBusTypes.PV,
+    2: ACBusTypes.REF,
+    3: ACBusTypes.PQ,
+}
 
 
 class _BranchData(TypedDict):
@@ -38,7 +45,7 @@ class _BranchData(TypedDict):
     circuit: str
     resistance_pu: float
     reactance_pu: float
-    susceptance_mvar: float
+    susceptance: float
     normal_capacity_mva: float | None
     emergency_capacity_mva: float | None
     ext: dict[str, Any]
@@ -321,7 +328,7 @@ class PWFParser:
             buses[number] = ACBus(
                 name=raw_name or f"Bus {number}",
                 number=number,
-                bus_type=self._integer(record.get("type"), "DBAR.type", path),
+                bus_type=self._bus_type(record.get("type"), path),
                 area=self._integer(record.get("area"), "DBAR.area", path),
                 voltage_pu=self._float(record.get("voltage"), "DBAR.voltage", path),
                 angle_degrees=self._float(record.get("angle"), "DBAR.angle", path),
@@ -557,7 +564,7 @@ class PWFParser:
                     record.get("reactance"), "DLIN.reactance", path
                 )
                 / 100.0,
-                "susceptance_mvar": self._float(
+                "susceptance": self._float(
                     record.get("susceptance"), "DLIN.susceptance", path
                 ),
                 "normal_capacity_mva": self._optional_float(
@@ -639,6 +646,14 @@ class PWFParser:
         if isinstance(value, bool) or not isinstance(value, int):
             raise PWFParseError(f"{path}: {field} must be an integer, got {value!r}")
         return value
+
+    @staticmethod
+    def _bus_type(value: Any, path: Path) -> ACBusTypes:
+        code = PWFParser._integer(value, "DBAR.type", path)
+        try:
+            return _PWF_BUS_TYPES[code]
+        except KeyError as exc:
+            raise PWFParseError(f"{path}: unsupported DBAR.type {code}") from exc
 
     @staticmethod
     def _optional_int(value: Any) -> int | None:

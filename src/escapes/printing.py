@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
-from typing import Literal, Protocol, TextIO
+from typing import Callable, Literal, Protocol, TextIO
 
 import pandas as pd
+
+from escapes.models.static.enums import ACBusTypes
 
 
 class IterationMetrics(Protocol):
@@ -43,7 +46,7 @@ class BusPowerFlowMetrics(Protocol):
     def name(self) -> str: ...
 
     @property
-    def bus_type(self) -> int: ...
+    def bus_type(self) -> ACBusTypes: ...
 
     @property
     def voltage_magnitude_pu(self) -> float: ...
@@ -56,6 +59,22 @@ class BusPowerFlowMetrics(Protocol):
 
     @property
     def reactive_power_injection_pu(self) -> float: ...
+
+
+class BusMismatchMetrics(Protocol):
+    """Per-bus mismatch values used by the converged-solution summary."""
+
+    @property
+    def number(self) -> int: ...
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def active_mismatch_pu(self) -> float | None: ...
+
+    @property
+    def reactive_mismatch_pu(self) -> float | None: ...
 
 
 class GeneratorPowerFlowMetrics(Protocol):
@@ -151,6 +170,64 @@ def print_iteration_history(
     )
 
 
+def print_maximum_bus_mismatches(
+    buses: Iterable[BusMismatchMetrics],
+    *,
+    base_power_mva: float,
+    file: TextIO | None = None,
+) -> None:
+    """Print the maximum active and reactive mismatch bus(es) and magnitudes."""
+    if base_power_mva <= 0:
+        raise ValueError("base_power_mva must be positive")
+
+    bus_rows = tuple(buses)
+    _print_maximum_bus_mismatch(
+        bus_rows,
+        mismatch=lambda bus: bus.active_mismatch_pu,
+        label="Maximum |dP| mismatch",
+        unit="MW",
+        base_power_mva=base_power_mva,
+        file=file,
+    )
+    _print_maximum_bus_mismatch(
+        bus_rows,
+        mismatch=lambda bus: bus.reactive_mismatch_pu,
+        label="Maximum |dQ| mismatch",
+        unit="MVAr",
+        base_power_mva=base_power_mva,
+        file=file,
+    )
+
+
+def _print_maximum_bus_mismatch(
+    buses: Iterable[BusMismatchMetrics],
+    *,
+    mismatch: Callable[[BusMismatchMetrics], float | None],
+    label: str,
+    unit: str,
+    base_power_mva: float,
+    file: TextIO | None,
+) -> None:
+    values = [
+        (bus, abs(value)) for bus in buses if (value := mismatch(bus)) is not None
+    ]
+    if not values:
+        print(f"{label}: no applicable buses", file=file)
+        return
+
+    maximum = max(value for _, value in values)
+    leaders = [
+        (bus, value)
+        for bus, value in values
+        if math.isclose(value, maximum, rel_tol=1e-9, abs_tol=1e-12)
+    ]
+    entries = "; ".join(
+        f"bus {bus.number} ({bus.name}) = {value * base_power_mva:.6f} {unit}"
+        for bus, value in leaders
+    )
+    print(f"{label}: {entries}", file=file)
+
+
 def get_bus_results(
     buses: Iterable[BusPowerFlowMetrics],
     *,
@@ -160,7 +237,13 @@ def get_bus_results(
     if base_power_mva <= 0:
         raise ValueError("base_power_mva must be positive")
 
-    bus_type_names = {0: "PQ", 1: "PV", 2: "Slack", 3: "PQ"}
+    bus_type_names = {
+        ACBusTypes.PQ: "PQ",
+        ACBusTypes.PV: "PV",
+        ACBusTypes.REF: "Slack",
+        ACBusTypes.SLACK: "Slack",
+        ACBusTypes.ISOLATED: "Isolated",
+    }
     columns = (
         "Bus",
         "Name",
@@ -174,7 +257,7 @@ def get_bus_results(
         {
             "Bus": bus.number,
             "Name": bus.name,
-            "Type": bus_type_names.get(bus.bus_type, f"type {bus.bus_type}"),
+            "Type": bus_type_names[bus.bus_type],
             "V (p.u.)": bus.voltage_magnitude_pu,
             "Angle (deg)": bus.voltage_angle_degrees,
             "P inj (MW)": bus.active_power_injection_pu * base_power_mva,

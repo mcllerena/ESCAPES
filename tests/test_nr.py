@@ -11,6 +11,7 @@ from escapes.constants import (
 )
 from escapes.models.static import (
     ACBus,
+    ACBusTypes,
     Generator,
     Line,
     OptionState,
@@ -178,6 +179,10 @@ def test_tolerance_override_and_iteration_output(
     assert "||r||inf p.u." in output
     assert "max |dtheta| deg" in output
     assert str(result.iteration_count) in output
+    assert "Maximum |dP| mismatch:" in output
+    assert "Maximum |dQ| mismatch:" in output
+    assert "MW" in output
+    assert "MVAr" in output
 
 
 def test_newton_raphson_honors_flat_start_option() -> None:
@@ -221,7 +226,7 @@ def test_newton_raphson_enforces_reactive_generation_limits() -> None:
     result = NewtonRaphsonACPF().solve(parse_pwf(_FIXTURES / "d_107nodes.pwf"))
 
     assert result.q_limit_events
-    assert result.buses_by_number[301].bus_type == 0
+    assert result.buses_by_number[301].bus_type == ACBusTypes.PQ
 
 
 def test_newton_raphson_raises_on_non_convergence() -> None:
@@ -234,9 +239,17 @@ def test_newton_raphson_raises_on_non_convergence() -> None:
 def test_newton_raphson_rejects_buses_disconnected_from_reference() -> None:
     system = PWFSystem(name="disconnected")
     system.add_components(
-        ACBus(name="reference", number=1, bus_type=2),
-        ACBus(name="isolated", number=2, bus_type=0),
+        ACBus(name="reference", number=1, bus_type=ACBusTypes.SLACK),
+        ACBus(name="isolated", number=2, bus_type=ACBusTypes.PQ),
     )
 
     with pytest.raises(PowerFlowError, match="disconnected from the reference"):
+        NewtonRaphsonACPF().solve(system)
+
+
+def test_newton_raphson_rejects_isolated_bus_type() -> None:
+    system = parse_pwf(_FIXTURES / "d_9nodes.pwf")
+    next(system.get_components(ACBus)).bus_type = ACBusTypes.ISOLATED
+
+    with pytest.raises(PowerFlowError, match="isolated buses are not supported"):
         NewtonRaphsonACPF().solve(system)

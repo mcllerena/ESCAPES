@@ -24,6 +24,7 @@ from escapes.constants import (
 )
 from escapes.models.static import (
     ACBus,
+    ACBusTypes,
     Generator,
     Line,
     Load,
@@ -32,7 +33,10 @@ from escapes.models.static import (
     ProgramConstant,
     Transformer2W,
 )
-from escapes.printing import print_iteration_history
+from escapes.printing import (
+    print_iteration_history,
+    print_maximum_bus_mismatches,
+)
 from escapes.system import PWFSystem
 
 if TYPE_CHECKING:
@@ -85,11 +89,13 @@ class ACBusPowerFlowResult:
 
     number: int
     name: str
-    bus_type: int
+    bus_type: ACBusTypes
     voltage_magnitude_pu: float
     voltage_angle_degrees: float
     active_power_injection_pu: float
     reactive_power_injection_pu: float
+    active_mismatch_pu: float | None
+    reactive_mismatch_pu: float | None
 
 
 @dataclass(frozen=True)
@@ -189,12 +195,13 @@ class NewtonRaphsonACPF:
             raise PowerFlowError("the system has no AC buses")
         if len({bus.number for bus in buses}) != len(buses):
             raise PowerFlowError("the system contains duplicate AC bus numbers")
-        if any(bus.bus_type not in (0, 1, 2, 3) for bus in buses):
-            invalid_types = sorted({bus.bus_type for bus in buses} - {0, 1, 2, 3})
-            raise PowerFlowError(f"unsupported PWF bus type(s): {invalid_types}")
+        if any(bus.bus_type == ACBusTypes.ISOLATED for bus in buses):
+            raise PowerFlowError("isolated buses are not supported by the AC solver")
 
         reference_indices = [
-            index for index, bus in enumerate(buses) if bus.bus_type == 2
+            index
+            for index, bus in enumerate(buses)
+            if bus.bus_type in (ACBusTypes.REF, ACBusTypes.SLACK)
         ]
         if len(reference_indices) != 1:
             raise PowerFlowError(
@@ -230,14 +237,18 @@ class NewtonRaphsonACPF:
         non_reference = [
             index for index in range(len(buses)) if index != reference_index
         ]
-        pv_buses = [index for index, bus in enumerate(buses) if bus.bus_type == 1]
-        pq_buses = [index for index, bus in enumerate(buses) if bus.bus_type in (0, 3)]
+        pv_buses = [
+            index for index, bus in enumerate(buses) if bus.bus_type == ACBusTypes.PV
+        ]
+        pq_buses = [
+            index for index, bus in enumerate(buses) if bus.bus_type == ACBusTypes.PQ
+        ]
         final_bus_types = [bus.bus_type for bus in buses]
 
         voltage_magnitudes = np.array(
             [
                 1.0
-                if settings.flat_start and bus.bus_type in (0, 3)
+                if settings.flat_start and bus.bus_type == ACBusTypes.PQ
                 else bus.voltage_pu
                 for bus in buses
             ],
@@ -311,6 +322,8 @@ class NewtonRaphsonACPF:
                     angles,
                     calculated_p,
                     calculated_q,
+                    p_specified,
+                    q_specified,
                     final_bus_types,
                     settings,
                     iteration_metrics,
@@ -324,6 +337,10 @@ class NewtonRaphsonACPF:
                     print_iteration_history(
                         result.iterations,
                         solver_name=type(self).__name__,
+                        base_power_mva=settings.base_power_mva,
+                    )
+                    print_maximum_bus_mismatches(
+                        result.buses,
                         base_power_mva=settings.base_power_mva,
                     )
                 return result
@@ -480,7 +497,15 @@ class NewtonRaphsonACPF:
         if not np.all(np.isfinite(angles)):
             raise PowerFlowError("initial bus angles must be finite")
         for index, bus in enumerate(buses):
-            if bus.bus_type in (1, 2) and voltage_magnitudes[index] <= 0:
+            if (
+                bus.bus_type
+                in (
+                    ACBusTypes.PV,
+                    ACBusTypes.REF,
+                    ACBusTypes.SLACK,
+                )
+                and voltage_magnitudes[index] <= 0
+            ):
                 raise PowerFlowError(
                     f"bus {bus.number} must have a positive voltage setpoint"
                 )
@@ -527,13 +552,13 @@ class NewtonRaphsonACPF:
                 raise PowerFlowError(
                     f"branch {branch.name!r} has zero series impedance"
                 )
-            if not math.isfinite(branch.susceptance_mvar):
+            if not math.isfinite(branch.susceptance):
                 raise PowerFlowError(
                     f"branch {branch.name!r} has non-finite shunt susceptance"
                 )
 
             series_admittance = 1.0 / impedance
-            charging_admittance = 0.5j * branch.susceptance_mvar / base_power_mva
+            charging_admittance = 0.5j * branch.susceptance / base_power_mva
             tap_ratio = branch.tap_pu if isinstance(branch, Transformer2W) else 1.0
             phase_shift = (
                 math.radians(branch.phase_shift_degrees)
@@ -739,7 +764,7 @@ class NewtonRaphsonACPF:
         reactive_load: FloatArray,
         calculated_q: FloatArray,
         q_specified: FloatArray,
-        final_bus_types: list[int],
+        final_bus_types: list[ACBusTypes],
         base_power_mva: float,
         q_limit_tolerance_mvar: float,
         events: list[str],
@@ -789,7 +814,7 @@ class NewtonRaphsonACPF:
             pv_buses.remove(bus_index)
             pq_buses.append(bus_index)
             pq_buses.sort()
-            final_bus_types[bus_index] = 0
+            final_bus_types[bus_index] = ACBusTypes.PQ
             events.append(
                 f"bus {buses[bus_index].number} converted to PQ at reactive "
                 f"generation limit {limited_generation * base_power_mva:.6g} MVAr"
@@ -802,7 +827,9 @@ class NewtonRaphsonACPF:
         angles: FloatArray,
         calculated_p: FloatArray,
         calculated_q: FloatArray,
-        final_bus_types: list[int],
+        p_specified: FloatArray,
+        q_specified: FloatArray,
+        final_bus_types: list[ACBusTypes],
         settings: NewtonRaphsonSettings,
         iterations: list[NewtonRaphsonIteration],
         q_limit_events: list[str],
@@ -820,6 +847,16 @@ class NewtonRaphsonACPF:
                 voltage_angle_degrees=math.degrees(float(angles[index])),
                 active_power_injection_pu=float(calculated_p[index]),
                 reactive_power_injection_pu=float(calculated_q[index]),
+                active_mismatch_pu=(
+                    float(p_specified[index] - calculated_p[index])
+                    if final_bus_types[index] not in (ACBusTypes.REF, ACBusTypes.SLACK)
+                    else None
+                ),
+                reactive_mismatch_pu=(
+                    float(q_specified[index] - calculated_q[index])
+                    if final_bus_types[index] == ACBusTypes.PQ
+                    else None
+                ),
             )
             for index, bus in enumerate(buses)
         )
@@ -884,7 +921,7 @@ class NewtonRaphsonACPF:
         for branch in branches:
             impedance = complex(branch.resistance_pu, branch.reactance_pu)
             series_admittance = 1.0 / impedance
-            charging_admittance = 0.5j * branch.susceptance_mvar / base_power_mva
+            charging_admittance = 0.5j * branch.susceptance / base_power_mva
             is_transformer = isinstance(branch, Transformer2W)
             tap_ratio = branch.tap_pu if is_transformer else 1.0
             phase_shift = (
