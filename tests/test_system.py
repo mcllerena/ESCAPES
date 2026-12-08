@@ -12,7 +12,18 @@ from escapes.models.static import (
     ProgramConstant,
     TwoTerminalLCCLine,
 )
-from escapes.system import PowerFlowCase
+from escapes.system import PowerFlowCase, SystemInfo, UnitSystem
+
+
+def test_system_unit_setting_uses_display_mode_and_can_be_changed() -> None:
+    system = PowerFlowCase(name="units", units=UnitSystem.DEVICE_BASE)
+
+    try:
+        assert system.units is UnitSystem.DEVICE_BASE
+        system.units = UnitSystem.NATURAL_UNITS
+        assert system.units is UnitSystem.NATURAL_UNITS
+    finally:
+        system.units = UnitSystem.PER_UNIT
 
 
 def test_system_info_uses_generic_component_summary(
@@ -104,3 +115,27 @@ def test_system_info_shows_lcc_line_without_composed_components(
     assert len(list(system.get_components(DCLineData))) == 1
     assert len(list(system.get_components(ConverterStation))) == 1
     assert len(list(system.get_components(ConverterControl))) == 1
+
+
+def test_system_info_renders_time_series_summary(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    system = PowerFlowCase(name="time-series")
+    system.add_components(ACBus(name="bus-1", number=1))
+    original_extract = SystemInfo.extract_system_counts
+
+    def counts_with_time_series(
+        info: SystemInfo,
+    ) -> tuple[int, int, dict[str, int], dict[tuple[str, str, str, str], int]]:
+        component_count, _, component_types, _ = original_extract(info)
+        time_series_types = {("ACBus", "test-series", "2025-01-01T00:00:00", "PT1H"): 1}
+        return component_count, 1, component_types, time_series_types
+
+    monkeypatch.setattr(SystemInfo, "extract_system_counts", counts_with_time_series)
+    monkeypatch.setattr(SystemInfo, "_get_owner_type_counts", lambda _self, _counts: {})
+
+    system.info()
+
+    output = capsys.readouterr().out
+    assert "Time Series Summary" in output

@@ -13,4 +13,3 @@ class GeographicInfo(SupplementalAttribute):
         return GeographicInfo(
             geo_json=GeoLocation(coordinates=[10.5, -100], type="Point"),
         )
-

@@ -82,7 +82,7 @@ class NTWConverterTerminalData(BaseModel):
     converter_angle_degrees: Annotated[float, Unit("deg")]
     min_converter_angle_degrees: Annotated[float, Unit("deg")]
     transformer_resistance_pu: Annotated[float, Unit("pu")]
-    transformer_reactance_pu: Annotated[float, Unit("pu")]
+    transformer_reactance_ohm: Annotated[float, Unit("ohm")]
     base_voltage_kv: Annotated[float, Unit("kV")]
     transformer_ratio: float
     tap_pu: Annotated[float, Unit("pu")]

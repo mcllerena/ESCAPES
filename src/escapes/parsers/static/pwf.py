@@ -64,6 +64,7 @@ class _BranchData(TypedDict):
     from_bus: ACBus
     to_bus: ACBus
     circuit: str
+    available: bool
     resistance_pu: float
     reactance_pu: float
     susceptance: float
@@ -375,10 +376,14 @@ class PWFParser:
             raise ValueError("implicit decimal point does not match the column span")
         return end - decimal_column
 
-    def parse(self, source: str | Path) -> PowerFlowCase:
+    def parse(self, source: str | Path | PWFDocument) -> PowerFlowCase:
         """Read a PWF file and convert its AC network into a ``PowerFlowCase``."""
-        path = Path(source)
-        document = self.read(path)
+        if isinstance(source, PWFDocument):
+            path = Path("<in-memory PWF document>")
+            document = source
+        else:
+            path = Path(source)
+            document = self.read(path)
         bus_records = document.sections.get("DBAR", ())
         if not bus_records:
             raise PWFParseError(f"{path}: no DBAR bus records found")
@@ -421,6 +426,11 @@ class PWFParser:
             limits = voltage_limits.get(limit_group, {})
             raw_name = str(record.get("name", "")).strip()
             area_number = self._integer(record.get("area"), "DBAR.area", path)
+            capacitor_reactor = self._float(
+                record.get("capacitor_reactor", 0.0),
+                "DBAR.capacitor_reactor",
+                path,
+            )
             buses[number] = ACBus(
                 name=raw_name or f"Bus {number}",
                 number=number,
@@ -439,6 +449,8 @@ class PWFParser:
                 if area_number in area_components
                 else None,
                 area_component=area_components.get(area_number),
+                shunt_status=not math.isclose(capacitor_reactor, 0.0, abs_tol=1e-12),
+                shunt_susceptance=capacitor_reactor,
                 ext=self._source_ext("DBAR", record),
             )
 
@@ -730,6 +742,13 @@ class PWFParser:
                 "from_bus": from_bus,
                 "to_bus": to_bus,
                 "circuit": circuit,
+                "available": (
+                    str(record.get("state", "L")).strip().upper() != "D"
+                    and str(record.get("from_bus_opening", "L")).strip().upper() != "D"
+                    and str(record.get("to_bus_opening", "L")).strip().upper() != "D"
+                    and str(record.get("operation", "A")).strip().upper()
+                    not in {"E", "1"}
+                ),
                 "resistance_pu": self._float(
                     record.get("resistance"), "DLIN.resistance", path
                 )
@@ -813,6 +832,10 @@ class PWFParser:
                 "DBSH.controlled_bus",
                 path,
             )
+            if str(record.get("clear_dbar_data", "N")).strip().upper() == "S":
+                from_bus.shunt_status = False
+                from_bus.shunt_conductance = 0.0
+                from_bus.shunt_susceptance = 0.0
             extremity_bus = self._controlled_bus_reference(
                 record.get("extremity_bus"),
                 buses,

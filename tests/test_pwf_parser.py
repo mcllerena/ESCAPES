@@ -1,5 +1,6 @@
 """Tests for the PWF parser."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -190,6 +191,43 @@ def test_bus_voltage_uses_schema_scale_and_unit_display_modes() -> None:
     system.units = UnitSystem.PER_UNIT
 
 
+def test_dbar_shunt_is_loaded_and_dbsh_clear_flag_removes_it() -> None:
+    bus_record = {
+        **_minimal_bus_records(1)[0],
+        "capacitor_reactor": 25.0,
+    }
+    sections: dict[str, tuple[dict[str, object], ...]] = {
+        "DBAR": (bus_record,),
+    }
+    parser = PWFParser()
+
+    bus = next(
+        parser.parse(
+            PWFDocument(title="Bus shunt", sections=sections, raw_sections={})
+        ).get_components(ACBus)
+    )
+    assert bus.shunt_status
+    assert bus.shunt_susceptance == pytest.approx(25.0)
+
+    sections["DBSH"] = (
+        {
+            "from_bus": 1,
+            "to_bus": None,
+            "initial_reactive_injection": 0.0,
+            "clear_dbar_data": "S",
+            "banks": [],
+        },
+    )
+    bus = next(
+        parser.parse(
+            PWFDocument(title="Cleared bus shunt", sections=sections, raw_sections={})
+        ).get_components(ACBus)
+    )
+    assert not bus.shunt_status
+    assert bus.shunt_conductance == pytest.approx(0.0)
+    assert bus.shunt_susceptance == pytest.approx(0.0)
+
+
 @pytest.mark.parametrize("filename", _FIXTURE_NAMES)
 def test_parse_bundled_pwf_fixtures(filename: str) -> None:
     system = PWFParser().parse(_FIXTURES / filename)
@@ -207,6 +245,38 @@ def test_parse_converts_pwf_percent_impedance_to_per_unit() -> None:
 
     assert line.resistance_pu == pytest.approx(0.017)
     assert line.reactance_pu == pytest.approx(0.092)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    (
+        ("state", "D"),
+        ("from_bus_opening", "D"),
+        ("to_bus_opening", "D"),
+        ("operation", "E"),
+    ),
+)
+def test_dlin_disconnected_circuits_are_unavailable(field: str, value: str) -> None:
+    parser = PWFParser()
+    document = parser.read(_FIXTURES / "d_9nodes.pwf")
+    record = dict(document.sections["DLIN"][0])
+    record[field] = value
+    records = (record, *document.sections["DLIN"][1:])
+    document = replace(
+        document,
+        sections={**document.sections, "DLIN": records},
+    )
+
+    system = parser.parse(document)
+    circuit = f"{record['from_bus']}-{record['to_bus']}-{record['dlin_circuit']}"
+    branch = next(
+        component
+        for component_type in (Line, Transformer2W)
+        for component in system.get_components(component_type)
+        if component.name == circuit
+    )
+
+    assert not branch.available
 
 
 def test_transformer_controlled_bus_resolves_signed_bus_id() -> None:

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
+from uuid import UUID
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.sparse import bmat, coo_matrix, csr_matrix
+from scipy.sparse.linalg import MatrixRankWarning, spsolve
 
 from escapes.constants import (
     DEFAULT_NR_ENFORCE_Q_LIMITS,
@@ -22,9 +26,16 @@ from escapes.constants import (
     DEFAULT_NR_TOLERANCE_PU,
     DEFAULT_POWER_BASE_MVA,
 )
+from escapes.models.network_reduction import (
+    ZERO_IMPEDANCE_THRESHOLD_PU,
+    assign_island_reference_buses,
+    reduce_low_impedance_branches,
+)
 from escapes.models.static import (
+    ACBranch,
     ACBus,
     ACBusTypes,
+    ControllableSeriesCompensator,
     Generator,
     Line,
     Load,
@@ -32,7 +43,10 @@ from escapes.models.static import (
     PhaseShiftingTransformer,
     PowerFlowOption,
     ProgramConstant,
+    SeriesCapacitor,
+    StaticVARCompensator,
     Transformer2W,
+    TransformerControl,
 )
 from escapes.printing import (
     print_iteration_history,
@@ -42,6 +56,8 @@ from escapes.system import PowerFlowCase
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from escapes.solvers._acdc import ACDCPowerFlowResult, LCCLink
 
 FloatArray = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
@@ -69,6 +85,7 @@ class NewtonRaphsonSettings:
     step_limits: bool
     max_angle_step_rad: float
     max_voltage_step_pu: float
+    low_impedance_threshold_pu: float
 
 
 @dataclass(frozen=True)
@@ -97,6 +114,8 @@ class ACBusPowerFlowResult:
     reactive_power_injection_pu: float
     active_mismatch_pu: float | None
     reactive_mismatch_pu: float | None
+    representative_bus: int | None = None
+    collapsed: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,6 +143,17 @@ class ACBranchPowerFlowResult:
     reactive_power_to_pu: float
     tap_pu: float | None
     phase_shift_degrees: float | None
+
+
+@dataclass(frozen=True)
+class _SVCControl:
+    bus_index: int
+    controlled_bus_index: int
+    mode: str
+    slope: float
+    reference_voltage_pu: float
+    minimum_reactive_pu: float
+    maximum_reactive_pu: float
 
 
 @dataclass(frozen=True)
@@ -166,6 +196,8 @@ class NewtonRaphsonACPF:
         active_tolerance_mw: float | None = None,
         reactive_tolerance_mvar: float | None = None,
         print_iterations: bool = False,
+        warm_start: bool = True,
+        approach: Literal["ac", "sequential", "unified"] = "ac",
     ) -> None:
         if max_iterations is not None and (
             isinstance(max_iterations, bool)
@@ -183,55 +215,92 @@ class NewtonRaphsonACPF:
             )
         if not isinstance(print_iterations, bool):
             raise TypeError("print_iterations must be a bool")
+        if not isinstance(warm_start, bool):
+            raise TypeError("warm_start must be a bool")
+        if approach not in {"ac", "sequential", "unified"}:
+            raise ValueError("approach must be 'ac', 'sequential', or 'unified'")
         self._max_iterations = max_iterations
         self._tolerance = tolerance
         self._active_tolerance_mw = active_tolerance_mw
         self._reactive_tolerance_mvar = reactive_tolerance_mvar
         self._print_iterations = print_iterations
+        self._warm_start = warm_start
+        self._approach = approach
 
-    def solve(self, system: PowerFlowCase) -> ACPFResult:
+    def solve(
+        self,
+        system: PowerFlowCase,
+        *,
+        additional_power_injections: Mapping[int, tuple[float, float]] | None = None,
+        initial_bus_state: Mapping[int, tuple[float, float]] | None = None,
+        transformer_tap_overrides: Mapping[UUID, float] | None = None,
+        phase_shift_overrides: Mapping[UUID, float] | None = None,
+        shunt_power_injections: Mapping[int, float] | None = None,
+        _unified_links: tuple[LCCLink, ...] | None = None,
+    ) -> ACPFResult | ACDCPowerFlowResult:
         """Solve ``system`` without modifying its input components."""
-        buses = tuple(
+        if self._approach == "sequential":
+            from escapes.solvers.sequential_acdc_nr import (
+                SequentialACDCNewtonRaphson,
+            )
+
+            return SequentialACDCNewtonRaphson(
+                max_iterations=self._max_iterations or 30,
+                tolerance=self._tolerance or DEFAULT_NR_TOLERANCE_PU,
+                ac_max_iterations=self._max_iterations,
+                active_tolerance_mw=self._active_tolerance_mw,
+                reactive_tolerance_mvar=self._reactive_tolerance_mvar,
+                print_iterations=self._print_iterations,
+                warm_start=self._warm_start,
+            ).solve(system)
+        if self._approach == "unified":
+            from escapes.solvers.unified_acdc_nr import UnifiedACDCNewtonRaphson
+
+            return UnifiedACDCNewtonRaphson(
+                max_iterations=self._max_iterations or 30,
+                tolerance=self._tolerance or DEFAULT_NR_TOLERANCE_PU,
+                active_tolerance_mw=self._active_tolerance_mw,
+                reactive_tolerance_mvar=self._reactive_tolerance_mvar,
+                print_iterations=self._print_iterations,
+                warm_start=self._warm_start,
+            ).solve(system)
+        reported_buses = tuple(
             sorted(
                 (bus for bus in system.get_components(ACBus) if bus.available),
                 key=lambda bus: bus.number,
             )
         )
-        if not buses:
+        if not reported_buses:
             raise PowerFlowError("the system has no AC buses")
-        if len({bus.number for bus in buses}) != len(buses):
+        if len({bus.number for bus in reported_buses}) != len(reported_buses):
             raise PowerFlowError("the system contains duplicate AC bus numbers")
-        if any(bus.bus_type == ACBusTypes.ISOLATED for bus in buses):
-            raise PowerFlowError("isolated buses are not supported by the AC solver")
-
-        reference_indices = [
-            index
-            for index, bus in enumerate(buses)
-            if bus.bus_type in (ACBusTypes.REF, ACBusTypes.SLACK)
-        ]
-        if len(reference_indices) != 1:
-            raise PowerFlowError(
-                "expected exactly one system reference bus, "
-                f"found {len(reference_indices)}"
+        isolated_numbers = {
+            bus.number for bus in reported_buses if bus.bus_type == ACBusTypes.ISOLATED
+        }
+        lines: tuple[ACBranch, ...] = tuple(
+            branch
+            for component_type in (Line, SeriesCapacitor)
+            for branch in system.get_components(component_type)
+            if branch.available
+            and (
+                not isinstance(branch, SeriesCapacitor)
+                or branch.from_breaker_status
+                and branch.to_breaker_status
             )
-
-        settings = self._resolve_settings(system)
-        bus_index = {bus.number: index for index, bus in enumerate(buses)}
-        lines = tuple(line for line in system.get_components(Line) if line.available)
+        )
         transformers = tuple(
             transformer
             for transformer in system.get_components(Transformer2W)
             if transformer.available
         )
-        y_bus = self._build_y_bus(
-            buses,
+        lines, transformers = self._apply_series_compensators(
             lines,
             transformers,
-            bus_index,
-            settings.base_power_mva,
-        )
-        self._validate_connectivity(
-            buses, lines, transformers, bus_index, reference_indices[0]
+            tuple(
+                component
+                for component in system.get_components(ControllableSeriesCompensator)
+                if component.available
+            ),
         )
         generators = tuple(
             generator
@@ -239,6 +308,86 @@ class NewtonRaphsonACPF:
             if generator.available
         )
         loads = tuple(load for load in system.get_components(Load) if load.available)
+        controlled_branch_ids = frozenset(
+            control.transformer.uuid
+            for control in system.get_components(TransformerControl)
+            if control.available and control.transformer is not None
+        )
+        attached_isolated_buses = {
+            bus_number
+            for branch in (*lines, *transformers)
+            for bus_number in (branch.from_bus.number, branch.to_bus.number)
+            if bus_number in isolated_numbers
+        }
+        attached_isolated_buses.update(
+            component.bus.number
+            for component in (*generators, *loads)
+            if component.bus.number in isolated_numbers
+        )
+        if attached_isolated_buses:
+            raise PowerFlowError(
+                "isolated buses are not supported by the AC solver when connected "
+                f"to active components: {sorted(attached_isolated_buses)}"
+            )
+        original_buses = tuple(
+            bus for bus in reported_buses if bus.number not in isolated_numbers
+        )
+        if not original_buses:
+            raise PowerFlowError("the system has no active AC buses")
+
+        settings = self._resolve_settings(system)
+        reduction = reduce_low_impedance_branches(
+            original_buses,
+            (*lines, *transformers),
+            threshold_pu=settings.low_impedance_threshold_pu,
+            controlled_branch_ids=controlled_branch_ids,
+        )
+        buses = reduction.buses
+        bus_index = reduction.bus_number_to_reduced_index
+        branch_ids = {branch.uuid for branch in (*lines, *transformers)}
+        unknown_override_ids = (
+            set(transformer_tap_overrides or {}) | set(phase_shift_overrides or {})
+        ).difference(branch_ids)
+        if unknown_override_ids:
+            raise PowerFlowError(
+                "transformer overrides reference unknown branches: "
+                f"{sorted(str(identifier) for identifier in unknown_override_ids)}"
+            )
+        y_bus = self._build_sparse_y_bus(
+            buses,
+            lines,
+            transformers,
+            bus_index,
+            settings.base_power_mva,
+            transformer_tap_overrides=transformer_tap_overrides,
+            phase_shift_overrides=phase_shift_overrides,
+            shunt_power_injections=shunt_power_injections,
+            fixed_bus_shunts={
+                bus.number: (bus.shunt_conductance, bus.shunt_susceptance)
+                for bus in original_buses
+                if bus.shunt_status
+            },
+        )
+        active_generation = np.zeros(len(buses), dtype=np.float64)
+        for generator in generators:
+            index = bus_index.get(generator.bus.number)
+            if index is None:
+                raise PowerFlowError(
+                    f"generator {generator.name!r} references a bus not in the system"
+                )
+            active_generation[index] += (
+                generator.active_power
+                * generator.active_power_base
+                / settings.base_power_mva
+            )
+        final_bus_types = list(
+            assign_island_reference_buses(buses, y_bus, active_generation)
+        )
+        reference_indices = [
+            index
+            for index, bus_type in enumerate(final_bus_types)
+            if bus_type in (ACBusTypes.REF, ACBusTypes.SLACK)
+        ]
         p_specified, q_specified, q_load, generators_by_bus = self._specified_power(
             buses,
             generators,
@@ -246,41 +395,149 @@ class NewtonRaphsonACPF:
             bus_index,
             settings.base_power_mva,
         )
+        svc_controls: list[_SVCControl] = []
+        for svc in system.get_components(StaticVARCompensator):
+            if not svc.available or svc.state.strip().upper() == "D":
+                continue
+            index = bus_index.get(svc.bus.number)
+            if index is None:
+                raise PowerFlowError(
+                    f"static VAR compensator {svc.name!r} references a missing bus"
+                )
+            controlled_bus = svc.controlled_bus or svc.bus
+            controlled_index = bus_index.get(controlled_bus.number)
+            if controlled_index is None:
+                raise PowerFlowError(
+                    f"static VAR compensator {svc.name!r} controls a missing bus"
+                )
+            slope = (svc.slope or 0.0) * 0.01
+            if final_bus_types[index] == ACBusTypes.PQ and abs(slope) > 1e-12:
+                svc_controls.append(
+                    _SVCControl(
+                        bus_index=index,
+                        controlled_bus_index=controlled_index,
+                        mode=svc.control_mode.strip().upper(),
+                        slope=slope,
+                        reference_voltage_pu=controlled_bus.voltage_pu,
+                        minimum_reactive_pu=(
+                            svc.min_reactive_generation / settings.base_power_mva
+                            if svc.min_reactive_generation is not None
+                            else -math.inf
+                        ),
+                        maximum_reactive_pu=(
+                            svc.max_reactive_generation / settings.base_power_mva
+                            if svc.max_reactive_generation is not None
+                            else math.inf
+                        ),
+                    )
+                )
+            elif svc.reactive_generation is not None:
+                q_specified[index] += svc.reactive_generation / settings.base_power_mva
+        for number, (active_mw, reactive_mvar) in (
+            additional_power_injections or {}
+        ).items():
+            index = bus_index.get(number)
+            if index is None:
+                raise PowerFlowError(
+                    f"additional power injection references missing bus {number}"
+                )
+            if not math.isfinite(active_mw) or not math.isfinite(reactive_mvar):
+                raise PowerFlowError(
+                    f"additional power injection at bus {number} is non-finite"
+                )
+            p_specified[index] += active_mw / settings.base_power_mva
+            q_specified[index] += reactive_mvar / settings.base_power_mva
 
-        reference_index = reference_indices[0]
+        reference_set = set(reference_indices)
         non_reference = [
-            index for index in range(len(buses)) if index != reference_index
+            index for index in range(len(buses)) if index not in reference_set
         ]
         pv_buses = [
-            index for index, bus in enumerate(buses) if bus.bus_type == ACBusTypes.PV
+            index
+            for index, bus_type in enumerate(final_bus_types)
+            if bus_type == ACBusTypes.PV
         ]
         pq_buses = [
-            index for index, bus in enumerate(buses) if bus.bus_type == ACBusTypes.PQ
+            index
+            for index, bus_type in enumerate(final_bus_types)
+            if bus_type == ACBusTypes.PQ
         ]
-        final_bus_types = [bus.bus_type for bus in buses]
 
-        voltage_magnitudes = np.array(
-            [
-                1.0
-                if settings.flat_start and bus.bus_type == ACBusTypes.PQ
-                else bus.voltage_pu
-                for bus in buses
-            ],
-            dtype=np.float64,
-        )
-        angles = np.array(
-            [
-                0.0 if settings.flat_start else math.radians(bus.angle_degrees)
-                for bus in buses
-            ],
-            dtype=np.float64,
-        )
+        if initial_bus_state is not None:
+            unknown_buses = set(initial_bus_state).difference(bus_index)
+            if unknown_buses:
+                raise PowerFlowError(
+                    f"initial bus state references missing buses: "
+                    f"{sorted(unknown_buses)}"
+                )
+            initial_states = [
+                self._initial_state_for_reduced_bus(
+                    original_buses,
+                    reduction.members[index],
+                    reduction.representative_indices[index],
+                    initial_bus_state,
+                )
+                for index in range(len(buses))
+            ]
+            voltage_magnitudes = np.array(
+                [state[0] for state in initial_states], dtype=np.float64
+            )
+            angles = np.radians(
+                np.array([state[1] for state in initial_states], dtype=np.float64)
+            )
+        else:
+            parsed_voltage = np.array(
+                [bus.voltage_pu for bus in buses], dtype=np.float64
+            )
+            parsed_angles = np.radians(
+                np.array([bus.angle_degrees for bus in buses], dtype=np.float64)
+            )
+            flat_voltage = np.array(
+                [
+                    bus.voltage_pu
+                    if final_bus_types[index]
+                    in (ACBusTypes.PV, ACBusTypes.REF, ACBusTypes.SLACK)
+                    else 1.0
+                    for index, bus in enumerate(buses)
+                ],
+                dtype=np.float64,
+            )
+            flat_angles = np.zeros(len(buses), dtype=np.float64)
+            if self._warm_start and not settings.flat_start:
+                voltage_magnitudes, angles = parsed_voltage, parsed_angles
+            else:
+                voltage_magnitudes, angles = flat_voltage, flat_angles
+        if (
+            initial_bus_state is None
+            and self._warm_start
+            and not settings.flat_start
+            and non_reference
+        ):
+            angles = self._warm_start_angles(
+                y_bus,
+                voltage_magnitudes,
+                angles,
+                p_specified,
+                non_reference,
+                pq_buses,
+            )
         self._validate_initial_state(buses, voltage_magnitudes, angles)
+
+        if _unified_links:
+            from escapes.solvers._acdc import initial_link_variables
+
+            link_variables = np.asarray(
+                [initial_link_variables(link) for link in _unified_links],
+                dtype=np.float64,
+            )
+        else:
+            link_variables = np.empty((0, 3), dtype=np.float64)
 
         active_tolerance_pu = settings.active_tolerance_mw / settings.base_power_mva
         reactive_tolerance_pu = (
             settings.reactive_tolerance_mvar / settings.base_power_mva
         )
+        unified_tolerance_pu = max(1e-5, active_tolerance_pu, reactive_tolerance_pu)
         iteration_metrics: list[NewtonRaphsonIteration] = []
         q_limit_events: list[str] = []
         previous_angle_step_degrees = 0.0
@@ -290,6 +547,59 @@ class NewtonRaphsonACPF:
             calculated_p, calculated_q = self._calculate_power(
                 y_bus, voltage_magnitudes, angles
             )
+            svc_q_by_bus, svc_derivatives = self._svc_injections(
+                svc_controls, voltage_magnitudes, len(buses)
+            )
+            p_specified_iteration = p_specified
+            q_specified_iteration = q_specified
+            link_results = ()
+            dc_residuals = np.empty(0, dtype=np.float64)
+            if _unified_links:
+                from escapes.solvers._acdc import (
+                    converter_injections,
+                    evaluate_link_state,
+                )
+
+                voltage_by_bus = {
+                    number: float(voltage_magnitudes[index])
+                    for number, index in bus_index.items()
+                }
+                link_evaluations = tuple(
+                    evaluate_link_state(
+                        link,
+                        voltage_by_bus,
+                        settings.base_power_mva,
+                        (
+                            float(link_variables[index, 0]),
+                            float(link_variables[index, 1]),
+                            float(link_variables[index, 2]),
+                        ),
+                    )
+                    for index, link in enumerate(_unified_links)
+                )
+                link_results = tuple(item[1] for item in link_evaluations)
+                link_residual_values = tuple(
+                    residual for item in link_evaluations for residual in item[2]
+                )
+                if any(len(item[2]) != 3 for item in link_evaluations):
+                    raise PowerFlowError(
+                        "unified DC links must each provide three control equations"
+                    )
+                dc_residuals = np.asarray(link_residual_values, dtype=np.float64)
+                p_specified_iteration = p_specified.copy()
+                q_specified_iteration = q_specified.copy()
+                for number, (active_mw, reactive_mvar) in converter_injections(
+                    _unified_links, link_results
+                ).items():
+                    index = bus_index.get(number)
+                    if index is None:
+                        raise PowerFlowError(
+                            f"DC converter references missing AC bus {number}"
+                        )
+                    p_specified_iteration[index] += active_mw / settings.base_power_mva
+                    q_specified_iteration[index] += (
+                        reactive_mvar / settings.base_power_mva
+                    )
             if settings.enforce_q_limits:
                 self._apply_q_limits(
                     buses,
@@ -298,18 +608,26 @@ class NewtonRaphsonACPF:
                     generators_by_bus,
                     q_load,
                     calculated_q,
-                    q_specified,
+                    q_specified_iteration,
                     final_bus_types,
                     settings.base_power_mva,
                     settings.q_limit_tolerance_mvar,
                     q_limit_events,
                 )
 
-            active_mismatch = p_specified[non_reference] - calculated_p[non_reference]
-            reactive_mismatch = q_specified[pq_buses] - calculated_q[pq_buses]
-            residuals = np.concatenate((active_mismatch, reactive_mismatch))
+            active_mismatch = (
+                p_specified_iteration[non_reference] - calculated_p[non_reference]
+            )
+            reactive_mismatch = (
+                q_specified_iteration[pq_buses]
+                + svc_q_by_bus[pq_buses]
+                - calculated_q[pq_buses]
+            )
+            ac_residuals = np.concatenate((active_mismatch, reactive_mismatch))
+            residuals = np.concatenate((ac_residuals, dc_residuals))
             max_active_mismatch = self._max_abs(active_mismatch)
             max_reactive_mismatch = self._max_abs(reactive_mismatch)
+            max_dc_mismatch = self._max_abs(dc_residuals)
             if not math.isfinite(max_active_mismatch) or not math.isfinite(
                 max_reactive_mismatch
             ):
@@ -329,6 +647,7 @@ class NewtonRaphsonACPF:
             if (
                 max_active_mismatch <= active_tolerance_pu
                 and max_reactive_mismatch <= reactive_tolerance_pu
+                and max_dc_mismatch <= unified_tolerance_pu
             ):
                 result = self._build_result(
                     buses,
@@ -336,8 +655,8 @@ class NewtonRaphsonACPF:
                     angles,
                     calculated_p,
                     calculated_q,
-                    p_specified,
-                    q_specified,
+                    p_specified_iteration,
+                    q_specified_iteration + svc_q_by_bus,
                     final_bus_types,
                     settings,
                     iteration_metrics,
@@ -346,6 +665,11 @@ class NewtonRaphsonACPF:
                     loads,
                     lines,
                     transformers,
+                    transformer_tap_overrides or {},
+                    phase_shift_overrides or {},
+                    original_buses=original_buses,
+                    reported_buses=reported_buses,
+                    bus_index=bus_index,
                 )
                 if self._print_iterations:
                     print_iteration_history(
@@ -361,7 +685,7 @@ class NewtonRaphsonACPF:
             if iteration == settings.max_iterations:
                 break
 
-            jacobian = self._build_jacobian(
+            jacobian = self._build_sparse_jacobian(
                 y_bus,
                 voltage_magnitudes,
                 angles,
@@ -370,17 +694,44 @@ class NewtonRaphsonACPF:
                 non_reference,
                 pq_buses,
             )
-            mismatch = np.concatenate((active_mismatch, reactive_mismatch))
+            if svc_controls:
+                jacobian = jacobian + self._svc_jacobian(
+                    svc_derivatives,
+                    non_reference,
+                    pq_buses,
+                    jacobian.shape,
+                )
+            if _unified_links:
+                jacobian = self._augment_unified_jacobian(
+                    jacobian,
+                    _unified_links,
+                    link_variables,
+                    voltage_magnitudes,
+                    buses,
+                    bus_index,
+                    non_reference,
+                    pq_buses,
+                    settings.base_power_mva,
+                )
+            mismatch = np.concatenate((ac_residuals, -dc_residuals))
             try:
-                correction = np.linalg.solve(jacobian, mismatch)
-            except np.linalg.LinAlgError as exc:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", MatrixRankWarning)
+                    correction = spsolve(jacobian, mismatch)
+            except (MatrixRankWarning, RuntimeError, ValueError) as exc:
                 raise PowerFlowError(
                     "Newton-Raphson Jacobian is singular; check network connectivity "
                     "and bus specifications"
                 ) from exc
+            if not np.all(np.isfinite(correction)):
+                raise PowerFlowError(
+                    "Newton-Raphson Jacobian solve produced a non-finite correction"
+                )
 
             angle_correction = correction[: len(non_reference)]
-            voltage_correction = correction[len(non_reference) :]
+            ac_state_size = len(non_reference) + len(pq_buses)
+            voltage_correction = correction[len(non_reference) : ac_state_size]
+            link_correction = correction[ac_state_size:].reshape((-1, 3))
             if settings.step_limits:
                 angle_correction = np.clip(
                     angle_correction,
@@ -392,11 +743,116 @@ class NewtonRaphsonACPF:
                     -settings.max_voltage_step_pu,
                     settings.max_voltage_step_pu,
                 )
-            previous_angle_step_degrees = math.degrees(self._max_abs(angle_correction))
-            previous_voltage_step_pu = self._max_abs(voltage_correction)
-            angles[non_reference] += angle_correction
-            voltage_magnitudes[pq_buses] += voltage_correction
-            self._validate_iterate(buses, voltage_magnitudes, angles)
+            scale = 1.0
+            accepted = False
+            for _ in range(16):
+                trial_angles = angles.copy()
+                trial_voltages = voltage_magnitudes.copy()
+                trial_link_variables = link_variables.copy()
+                trial_angles[non_reference] += scale * angle_correction
+                trial_voltages[pq_buses] += scale * voltage_correction
+                if _unified_links:
+                    trial_link_variables += scale * link_correction
+                valid_link_state = all(
+                    self._valid_unified_link_state(link, state)
+                    for link, state in zip(
+                        _unified_links or (),
+                        trial_link_variables,
+                        strict=True,
+                    )
+                )
+                if (
+                    np.all(np.isfinite(trial_angles))
+                    and np.all(np.isfinite(trial_voltages))
+                    and np.all(
+                        (trial_voltages >= DEFAULT_NR_MIN_VOLTAGE_PU)
+                        & (trial_voltages <= DEFAULT_NR_MAX_VOLTAGE_PU)
+                    )
+                    and valid_link_state
+                ):
+                    trial_p, trial_q = self._calculate_power(
+                        y_bus, trial_voltages, trial_angles
+                    )
+                    trial_svc_q, _ = self._svc_injections(
+                        svc_controls, trial_voltages, len(buses)
+                    )
+                    trial_p_specified = p_specified
+                    trial_q_specified = q_specified
+                    trial_dc_residuals = np.empty(0, dtype=np.float64)
+                    if _unified_links:
+                        from escapes.solvers._acdc import (
+                            converter_injections,
+                            evaluate_link_state,
+                        )
+
+                        trial_voltage_by_bus = {
+                            number: float(trial_voltages[index])
+                            for number, index in bus_index.items()
+                        }
+                        trial_link_evaluations = tuple(
+                            evaluate_link_state(
+                                link,
+                                trial_voltage_by_bus,
+                                settings.base_power_mva,
+                                (
+                                    float(trial_link_variables[index, 0]),
+                                    float(trial_link_variables[index, 1]),
+                                    float(trial_link_variables[index, 2]),
+                                ),
+                            )
+                            for index, link in enumerate(_unified_links)
+                        )
+                        trial_results = tuple(
+                            item[1] for item in trial_link_evaluations
+                        )
+                        trial_dc_residuals = np.asarray(
+                            [
+                                residual
+                                for item in trial_link_evaluations
+                                for residual in item[2]
+                            ],
+                            dtype=np.float64,
+                        )
+                        trial_p_specified = p_specified.copy()
+                        trial_q_specified = q_specified.copy()
+                        for number, (active_mw, reactive_mvar) in converter_injections(
+                            _unified_links, trial_results
+                        ).items():
+                            index = bus_index[number]
+                            trial_p_specified[index] += (
+                                active_mw / settings.base_power_mva
+                            )
+                            trial_q_specified[index] += (
+                                reactive_mvar / settings.base_power_mva
+                            )
+                    trial_residual = np.concatenate(
+                        (
+                            trial_p_specified[non_reference] - trial_p[non_reference],
+                            trial_q_specified[pq_buses]
+                            + trial_svc_q[pq_buses]
+                            - trial_q[pq_buses],
+                            trial_dc_residuals,
+                        )
+                    )
+                    if (
+                        self._max_abs(trial_residual) < self._max_abs(residuals)
+                        or scale <= 1e-4
+                    ):
+                        voltage_magnitudes = trial_voltages
+                        angles = trial_angles
+                        link_variables = trial_link_variables
+                        accepted = True
+                        break
+                scale *= 0.5
+            if not accepted:
+                raise PowerFlowConvergenceError(
+                    "Newton-Raphson line search could not find a valid "
+                    "residual-reducing step"
+                )
+            previous_angle_step_degrees = math.degrees(
+                scale * self._max_abs(angle_correction)
+            )
+            previous_voltage_step_pu = scale * self._max_abs(voltage_correction)
 
         if self._print_iterations:
             print_iteration_history(
@@ -487,6 +943,10 @@ class NewtonRaphsonACPF:
             step_limits=step_limits,
             max_angle_step_rad=max_angle_step_rad,
             max_voltage_step_pu=max_voltage_step_pu,
+            low_impedance_threshold_pu=max(
+                ZERO_IMPEDANCE_THRESHOLD_PU,
+                self._constant_value(constants, "ZMIN", 0.001) * 0.01,
+            ),
         )
 
     @staticmethod
@@ -541,16 +1001,22 @@ class NewtonRaphsonACPF:
                 )
 
     @staticmethod
-    def _build_y_bus(
+    def _build_sparse_y_bus(
         buses: tuple[ACBus, ...],
-        lines: tuple[Line, ...],
+        lines: tuple[ACBranch, ...],
         transformers: tuple[Transformer2W, ...],
         bus_index: dict[int, int],
         base_power_mva: float,
-    ) -> ComplexArray:
-        y_bus = np.zeros((len(buses), len(buses)), dtype=np.complex128)
-        branches = (*lines, *transformers)
-        for branch in branches:
+        *,
+        transformer_tap_overrides: Mapping[UUID, float] | None = None,
+        phase_shift_overrides: Mapping[UUID, float] | None = None,
+        shunt_power_injections: Mapping[int, float] | None = None,
+        fixed_bus_shunts: Mapping[int, tuple[float, float]] | None = None,
+    ) -> csr_matrix:
+        rows: list[int] = []
+        columns: list[int] = []
+        values: list[complex] = []
+        for branch in (*lines, *transformers):
             from_number = branch.from_bus.number
             to_number = branch.to_bus.number
             if from_number not in bus_index or to_number not in bus_index:
@@ -562,6 +1028,10 @@ class NewtonRaphsonACPF:
             if not math.isfinite(resistance) or not math.isfinite(reactance):
                 raise PowerFlowError(f"branch {branch.name!r} has non-finite impedance")
             impedance = complex(resistance, reactance)
+            from_index = bus_index[from_number]
+            to_index = bus_index[to_number]
+            if from_index == to_index:
+                continue
             if impedance == 0j:
                 raise PowerFlowError(
                     f"branch {branch.name!r} has zero series impedance"
@@ -574,9 +1044,20 @@ class NewtonRaphsonACPF:
 
             series_admittance = 1.0 / impedance
             charging_admittance = 0.5j * susceptance
-            tap_ratio = branch.tap_pu if isinstance(branch, Transformer2W) else 1.0
+            tap_ratio = (
+                transformer_tap_overrides.get(branch.uuid, branch.tap_pu)
+                if isinstance(branch, Transformer2W)
+                and transformer_tap_overrides is not None
+                else branch.tap_pu
+                if isinstance(branch, Transformer2W)
+                else 1.0
+            )
             phase_shift = (
-                math.radians(branch.phase_shift_degrees)
+                math.radians(
+                    phase_shift_overrides.get(branch.uuid, branch.phase_shift_degrees)
+                    if phase_shift_overrides is not None
+                    else branch.phase_shift_degrees
+                )
                 if isinstance(branch, PhaseShiftingTransformer)
                 else 0.0
             )
@@ -589,27 +1070,147 @@ class NewtonRaphsonACPF:
                     f"branch {branch.name!r} has a non-finite phase shift"
                 )
             tap = tap_ratio * np.exp(1j * phase_shift)
-            from_index = bus_index[from_number]
-            to_index = bus_index[to_number]
+            entries = (
+                (
+                    from_index,
+                    from_index,
+                    (series_admittance + charging_admittance) / abs(tap) ** 2,
+                ),
+                (from_index, to_index, -series_admittance / np.conjugate(tap)),
+                (to_index, from_index, -series_admittance / tap),
+                (to_index, to_index, series_admittance + charging_admittance),
+            )
+            for row, column, value in entries:
+                rows.append(row)
+                columns.append(column)
+                values.append(value)
+            if isinstance(branch, SeriesCapacitor):
+                if branch.from_shunt_status:
+                    rows.append(from_index)
+                    columns.append(from_index)
+                    values.append(
+                        complex(
+                            branch.from_shunt_conductance,
+                            branch.from_shunt_susceptance,
+                        )
+                    )
+                if branch.to_shunt_status:
+                    rows.append(to_index)
+                    columns.append(to_index)
+                    values.append(
+                        complex(
+                            branch.to_shunt_conductance,
+                            branch.to_shunt_susceptance,
+                        )
+                    )
+        for number, (conductance_mw, susceptance_mvar) in (
+            fixed_bus_shunts or {}
+        ).items():
+            index = bus_index.get(number)
+            if index is None:
+                raise PowerFlowError(f"fixed bus shunt references missing bus {number}")
+            if not math.isfinite(conductance_mw) or not math.isfinite(susceptance_mvar):
+                raise PowerFlowError(f"fixed bus shunt at bus {number} is non-finite")
+            rows.append(index)
+            columns.append(index)
+            values.append(
+                complex(
+                    conductance_mw / base_power_mva,
+                    susceptance_mvar / base_power_mva,
+                )
+            )
+        for number, reactive_mvar in (shunt_power_injections or {}).items():
+            index = bus_index.get(number)
+            if index is None:
+                raise PowerFlowError(
+                    f"shunt power injection references missing bus {number}"
+                )
+            if not math.isfinite(reactive_mvar):
+                raise PowerFlowError(
+                    f"shunt power injection at bus {number} is non-finite"
+                )
+            rows.append(index)
+            columns.append(index)
+            values.append(1j * reactive_mvar / base_power_mva)
+        return coo_matrix(
+            (values, (rows, columns)),
+            shape=(len(buses), len(buses)),
+            dtype=np.complex128,
+        ).tocsr()
 
-            y_ff = (series_admittance + charging_admittance) / abs(tap) ** 2
-            y_ft = -series_admittance / np.conjugate(tap)
-            y_tf = -series_admittance / tap
-            y_tt = series_admittance + charging_admittance
-            y_bus[from_index, from_index] += y_ff
-            y_bus[from_index, to_index] += y_ft
-            y_bus[to_index, from_index] += y_tf
-            y_bus[to_index, to_index] += y_tt
-        return y_bus
+    @staticmethod
+    def _apply_series_compensators(
+        lines: tuple[ACBranch, ...],
+        transformers: tuple[Transformer2W, ...],
+        compensators: tuple[ControllableSeriesCompensator, ...],
+    ) -> tuple[tuple[ACBranch, ...], tuple[Transformer2W, ...]]:
+        branches: list[ACBranch] = [*lines, *transformers]
+        by_terminal: dict[tuple[int, int, str], int] = {}
+        for index, branch in enumerate(branches):
+            key = (branch.from_bus.number, branch.to_bus.number, branch.circuit)
+            by_terminal[key] = index
+
+        for compensator in compensators:
+            if (
+                compensator.state.strip().upper() == "D"
+                or compensator.bypass.strip().upper() == "L"
+            ):
+                continue
+            delta_reactance = (compensator.initial_reactance or 0.0) / 100.0
+            if not math.isfinite(delta_reactance):
+                raise PowerFlowError(
+                    f"series compensator {compensator.name!r} has non-finite reactance"
+                )
+            key = (
+                compensator.from_bus.number,
+                compensator.to_bus.number,
+                compensator.circuit,
+            )
+            reverse_key = (key[1], key[0], key[2])
+            branch_index = by_terminal.get(key, by_terminal.get(reverse_key))
+            if branch_index is not None:
+                branch = branches[branch_index]
+                branches[branch_index] = branch.model_copy(
+                    update={"reactance_pu": branch.reactance_pu + delta_reactance}
+                )
+                continue
+            if math.isclose(delta_reactance, 0.0, abs_tol=1e-12):
+                continue
+            branch = Line(
+                name=f"{compensator.name}-series",
+                from_bus=compensator.from_bus,
+                to_bus=compensator.to_bus,
+                circuit=compensator.circuit,
+                resistance_pu=0.0,
+                reactance_pu=delta_reactance,
+                base_power=100.0,
+                susceptance_base=100.0,
+            )
+            branch_index = len(branches)
+            branches.append(branch)
+            by_terminal[key] = branch_index
+            by_terminal[reverse_key] = branch_index
+
+        return (
+            tuple(
+                branch for branch in branches if not isinstance(branch, Transformer2W)
+            ),
+            tuple(branch for branch in branches if isinstance(branch, Transformer2W)),
+        )
 
     @staticmethod
     def _validate_connectivity(
         buses: tuple[ACBus, ...],
-        lines: tuple[Line, ...],
+        lines: tuple[ACBranch, ...],
         transformers: tuple[Transformer2W, ...],
         bus_index: dict[int, int],
-        reference_index: int,
+        reference_indices: int | list[int],
     ) -> None:
+        references = (
+            [reference_indices]
+            if isinstance(reference_indices, int)
+            else reference_indices
+        )
         adjacency = [set[int]() for _ in buses]
         for branch in (*lines, *transformers):
             from_index = bus_index[branch.from_bus.number]
@@ -617,8 +1218,8 @@ class NewtonRaphsonACPF:
             adjacency[from_index].add(to_index)
             adjacency[to_index].add(from_index)
 
-        connected = {reference_index}
-        pending = [reference_index]
+        connected = set(references)
+        pending = list(references)
         while pending:
             current = pending.pop()
             for neighbor in adjacency[current] - connected:
@@ -632,6 +1233,7 @@ class NewtonRaphsonACPF:
                 f"buses are disconnected from the reference bus: {disconnected}"
             )
 
+    @staticmethod
     @staticmethod
     def _specified_power(
         buses: tuple[ACBus, ...],
@@ -676,7 +1278,9 @@ class NewtonRaphsonACPF:
 
     @staticmethod
     def _calculate_power(
-        y_bus: ComplexArray, voltage_magnitudes: FloatArray, angles: FloatArray
+        y_bus: ComplexArray | csr_matrix,
+        voltage_magnitudes: FloatArray,
+        angles: FloatArray,
     ) -> tuple[FloatArray, FloatArray]:
         voltage = voltage_magnitudes * np.exp(1j * angles)
         current = y_bus @ voltage
@@ -686,95 +1290,478 @@ class NewtonRaphsonACPF:
         )
 
     @staticmethod
-    def _build_jacobian(
-        y_bus: ComplexArray,
+    def _build_sparse_jacobian(
+        y_bus: csr_matrix,
         voltage_magnitudes: FloatArray,
         angles: FloatArray,
         calculated_p: FloatArray,
         calculated_q: FloatArray,
         non_reference: list[int],
         pq_buses: list[int],
-    ) -> FloatArray:
+    ) -> csr_matrix:
         angle_column = {
             bus_index: column for column, bus_index in enumerate(non_reference)
         }
-        voltage_offset = len(non_reference)
         voltage_column = {
-            bus_index: voltage_offset + column
+            bus_index: len(non_reference) + column
             for column, bus_index in enumerate(pq_buses)
         }
-        q_row_offset = len(non_reference)
-        jacobian = np.zeros((len(non_reference) + len(pq_buses),) * 2, dtype=np.float64)
+        pq_row = {
+            bus_index: len(non_reference) + row
+            for row, bus_index in enumerate(pq_buses)
+        }
+        rows: list[int] = []
+        columns: list[int] = []
+        values: list[float] = []
 
-        for row, bus_index in enumerate(non_reference):
+        matrix = y_bus.tocsr()
+        for active_row, bus_index in enumerate(non_reference):
             voltage_i = voltage_magnitudes[bus_index]
-            for other_index in non_reference:
-                conductance = y_bus[bus_index, other_index].real
-                susceptance = y_bus[bus_index, other_index].imag
+            start, end = matrix.indptr[bus_index : bus_index + 2]
+            for position in range(start, end):
+                other_index = int(matrix.indices[position])
+                admittance = matrix.data[position]
+                conductance = float(admittance.real)
+                susceptance = float(admittance.imag)
                 angle_difference = angles[bus_index] - angles[other_index]
-                if bus_index == other_index:
-                    value = -calculated_q[bus_index] - susceptance * voltage_i**2
-                else:
+
+                angle_col = angle_column.get(other_index)
+                if angle_col is not None:
                     value = (
-                        voltage_i
+                        -calculated_q[bus_index] - susceptance * voltage_i**2
+                        if bus_index == other_index
+                        else voltage_i
                         * voltage_magnitudes[other_index]
                         * (
                             conductance * math.sin(angle_difference)
                             - susceptance * math.cos(angle_difference)
                         )
                     )
-                jacobian[row, angle_column[other_index]] = value
+                    rows.append(active_row)
+                    columns.append(angle_col)
+                    values.append(value)
 
-            for other_index in pq_buses:
-                conductance = y_bus[bus_index, other_index].real
-                susceptance = y_bus[bus_index, other_index].imag
-                angle_difference = angles[bus_index] - angles[other_index]
-                if bus_index == other_index:
+                voltage_col = voltage_column.get(other_index)
+                if voltage_col is not None:
                     value = (
                         calculated_p[bus_index] / voltage_i + conductance * voltage_i
+                        if bus_index == other_index
+                        else voltage_i
+                        * (
+                            conductance * math.cos(angle_difference)
+                            + susceptance * math.sin(angle_difference)
+                        )
                     )
-                else:
-                    value = voltage_i * (
-                        conductance * math.cos(angle_difference)
-                        + susceptance * math.sin(angle_difference)
-                    )
-                jacobian[row, voltage_column[other_index]] = value
+                    rows.append(active_row)
+                    columns.append(voltage_col)
+                    values.append(value)
 
-        for q_row, bus_index in enumerate(pq_buses):
-            row = q_row_offset + q_row
-            voltage_i = voltage_magnitudes[bus_index]
-            for other_index in non_reference:
-                conductance = y_bus[bus_index, other_index].real
-                susceptance = y_bus[bus_index, other_index].imag
-                angle_difference = angles[bus_index] - angles[other_index]
-                if bus_index == other_index:
-                    value = calculated_p[bus_index] - conductance * voltage_i**2
-                else:
+                reactive_row = pq_row.get(bus_index)
+                if reactive_row is None:
+                    continue
+                angle_col = angle_column.get(other_index)
+                if angle_col is not None:
                     value = (
-                        -voltage_i
+                        calculated_p[bus_index] - conductance * voltage_i**2
+                        if bus_index == other_index
+                        else -voltage_i
                         * voltage_magnitudes[other_index]
                         * (
                             conductance * math.cos(angle_difference)
                             + susceptance * math.sin(angle_difference)
                         )
                     )
-                jacobian[row, angle_column[other_index]] = value
+                    rows.append(reactive_row)
+                    columns.append(angle_col)
+                    values.append(value)
 
-            for other_index in pq_buses:
-                conductance = y_bus[bus_index, other_index].real
-                susceptance = y_bus[bus_index, other_index].imag
-                angle_difference = angles[bus_index] - angles[other_index]
-                if bus_index == other_index:
+                voltage_col = voltage_column.get(other_index)
+                if voltage_col is not None:
                     value = (
                         calculated_q[bus_index] / voltage_i - susceptance * voltage_i
+                        if bus_index == other_index
+                        else voltage_i
+                        * (
+                            conductance * math.sin(angle_difference)
+                            - susceptance * math.cos(angle_difference)
+                        )
                     )
+                    rows.append(reactive_row)
+                    columns.append(voltage_col)
+                    values.append(value)
+
+        state_size = len(non_reference) + len(pq_buses)
+        return coo_matrix(
+            (values, (rows, columns)),
+            shape=(state_size, state_size),
+            dtype=np.float64,
+        ).tocsr()
+
+    @staticmethod
+    def _valid_unified_link_state(link: LCCLink, state: FloatArray) -> bool:
+        if state.shape != (3,) or not np.all(np.isfinite(state)) or state[0] <= 0:
+            return False
+        return all(
+            end.min_angle_degrees <= angle <= end.max_angle_degrees
+            for end, angle in zip(
+                (link.rectifier, link.inverter), state[1:], strict=True
+            )
+        )
+
+    @classmethod
+    def _augment_unified_jacobian(
+        cls,
+        ac_jacobian: csr_matrix,
+        links: tuple[LCCLink, ...],
+        link_variables: FloatArray,
+        voltage_magnitudes: FloatArray,
+        buses: tuple[ACBus, ...],
+        bus_index: dict[int, int],
+        non_reference: list[int],
+        pq_buses: list[int],
+        base_power_mva: float,
+    ) -> csr_matrix:
+        from escapes.solvers._acdc import (
+            converter_injections,
+            evaluate_link_state,
+        )
+
+        angle_count = len(non_reference)
+        ac_state_size = angle_count + len(pq_buses)
+        dc_state_size = 3 * len(links)
+        voltage_column = {
+            bus_index_value: angle_count + column
+            for column, bus_index_value in enumerate(pq_buses)
+        }
+        active_row = {
+            bus_index_value: row for row, bus_index_value in enumerate(non_reference)
+        }
+        reactive_row = {
+            bus_index_value: angle_count + row
+            for row, bus_index_value in enumerate(pq_buses)
+        }
+        voltage_by_bus = {
+            number: float(voltage_magnitudes[index])
+            for number, index in bus_index.items()
+        }
+        ac_voltage_rows: list[int] = []
+        ac_voltage_columns: list[int] = []
+        ac_voltage_values: list[float] = []
+        ac_dc_rows: list[int] = []
+        ac_dc_columns: list[int] = []
+        ac_dc_values: list[float] = []
+        dc_ac_rows: list[int] = []
+        dc_ac_columns: list[int] = []
+        dc_ac_values: list[float] = []
+        dc_dc_rows: list[int] = []
+        dc_dc_columns: list[int] = []
+        dc_dc_values: list[float] = []
+
+        for link_index, link in enumerate(links):
+            state = link_variables[link_index]
+            dc_row_offset = 3 * link_index
+            dc_column_offset = 3 * link_index
+            terminal_numbers = tuple(
+                dict.fromkeys((link.rectifier.bus.number, link.inverter.bus.number))
+            )
+            variables: list[tuple[str, int | None, int | None, float, float]] = [
+                (
+                    "voltage",
+                    number,
+                    None,
+                    voltage_by_bus[number],
+                    max(abs(voltage_by_bus[number]) * 1e-6, 1e-7),
+                )
+                for number in terminal_numbers
+            ]
+            variables.extend(
+                (
+                    "dc",
+                    None,
+                    variable_index,
+                    float(state[variable_index]),
+                    max(abs(float(state[variable_index])) * 1e-6, 1e-7)
+                    if variable_index == 0
+                    else 1e-4,
+                )
+                for variable_index in range(3)
+            )
+
+            def evaluate(
+                trial_state: FloatArray,
+                trial_voltages: dict[int, float],
+            ) -> tuple[tuple[float, ...], dict[int, tuple[float, float]]]:
+                _, result, residuals = evaluate_link_state(
+                    link,
+                    trial_voltages,
+                    base_power_mva,
+                    (
+                        float(trial_state[0]),
+                        float(trial_state[1]),
+                        float(trial_state[2]),
+                    ),
+                )
+                return residuals, converter_injections((link,), (result,))
+
+            for kind, bus_number, variable_index, _, step in variables:
+                positive_state = state.copy()
+                negative_state = state.copy()
+                positive_voltages = voltage_by_bus.copy()
+                negative_voltages = voltage_by_bus.copy()
+                if kind == "voltage":
+                    assert bus_number is not None
+                    positive_voltages[bus_number] += step
+                    negative_voltages[bus_number] -= step
                 else:
-                    value = voltage_i * (
-                        conductance * math.sin(angle_difference)
-                        - susceptance * math.cos(angle_difference)
+                    assert variable_index is not None
+                    positive_state[variable_index] += step
+                    negative_state[variable_index] -= step
+                positive_residuals, positive_injections = evaluate(
+                    positive_state, positive_voltages
+                )
+                negative_residuals, negative_injections = evaluate(
+                    negative_state, negative_voltages
+                )
+                residual_derivatives = tuple(
+                    (positive - negative) / (2.0 * step)
+                    for positive, negative in zip(
+                        positive_residuals, negative_residuals, strict=True
                     )
-                jacobian[row, voltage_column[other_index]] = value
-        return jacobian
+                )
+                injection_derivatives = {
+                    number: tuple(
+                        (
+                            positive_injections.get(number, (0.0, 0.0))[component]
+                            - negative_injections.get(number, (0.0, 0.0))[component]
+                        )
+                        / (2.0 * step)
+                        for component in range(2)
+                    )
+                    for number in terminal_numbers
+                }
+
+                if kind == "voltage":
+                    assert bus_number is not None
+                    local_bus_index = bus_index[bus_number]
+                    column = voltage_column.get(local_bus_index)
+                    for injection_bus, (
+                        active_derivative,
+                        reactive_derivative,
+                    ) in injection_derivatives.items():
+                        injection_index = bus_index[injection_bus]
+                        p_row = active_row.get(injection_index)
+                        q_row = reactive_row.get(injection_index)
+                        if column is not None and p_row is not None:
+                            ac_voltage_rows.append(p_row)
+                            ac_voltage_columns.append(column)
+                            ac_voltage_values.append(
+                                -active_derivative / base_power_mva
+                            )
+                        if column is not None and q_row is not None:
+                            ac_voltage_rows.append(q_row)
+                            ac_voltage_columns.append(column)
+                            ac_voltage_values.append(
+                                -reactive_derivative / base_power_mva
+                            )
+                    if column is not None:
+                        for residual_index, derivative in enumerate(
+                            residual_derivatives
+                        ):
+                            dc_ac_rows.append(dc_row_offset + residual_index)
+                            dc_ac_columns.append(column)
+                            dc_ac_values.append(derivative)
+                else:
+                    assert variable_index is not None
+                    column = dc_column_offset + variable_index
+                    for injection_bus, (
+                        active_derivative,
+                        reactive_derivative,
+                    ) in injection_derivatives.items():
+                        injection_index = bus_index[injection_bus]
+                        p_row = active_row.get(injection_index)
+                        q_row = reactive_row.get(injection_index)
+                        if p_row is not None:
+                            ac_dc_rows.append(p_row)
+                            ac_dc_columns.append(column)
+                            ac_dc_values.append(-active_derivative / base_power_mva)
+                        if q_row is not None:
+                            ac_dc_rows.append(q_row)
+                            ac_dc_columns.append(column)
+                            ac_dc_values.append(-reactive_derivative / base_power_mva)
+                    for residual_index, derivative in enumerate(residual_derivatives):
+                        dc_dc_rows.append(dc_row_offset + residual_index)
+                        dc_dc_columns.append(column)
+                        dc_dc_values.append(derivative)
+
+        ac_voltage_matrix = coo_matrix(
+            (ac_voltage_values, (ac_voltage_rows, ac_voltage_columns)),
+            shape=(ac_state_size, ac_state_size),
+            dtype=np.float64,
+        ).tocsr()
+        ac_dc_matrix = coo_matrix(
+            (ac_dc_values, (ac_dc_rows, ac_dc_columns)),
+            shape=(ac_state_size, dc_state_size),
+            dtype=np.float64,
+        ).tocsr()
+        dc_ac_matrix = coo_matrix(
+            (dc_ac_values, (dc_ac_rows, dc_ac_columns)),
+            shape=(dc_state_size, ac_state_size),
+            dtype=np.float64,
+        ).tocsr()
+        dc_dc_matrix = coo_matrix(
+            (dc_dc_values, (dc_dc_rows, dc_dc_columns)),
+            shape=(dc_state_size, dc_state_size),
+            dtype=np.float64,
+        ).tocsr()
+        return bmat(
+            [
+                [ac_jacobian + ac_voltage_matrix, ac_dc_matrix],
+                [dc_ac_matrix, dc_dc_matrix],
+            ],
+            format="csr",
+            dtype=np.float64,
+        )
+
+    @staticmethod
+    def _svc_injections(
+        controls: list[_SVCControl],
+        voltage_magnitudes: FloatArray,
+        bus_count: int,
+    ) -> tuple[FloatArray, dict[tuple[int, int], float]]:
+        injections = np.zeros(bus_count, dtype=np.float64)
+        derivatives: dict[tuple[int, int], float] = {}
+        for control in controls:
+            control_voltage = float(voltage_magnitudes[control.controlled_bus_index])
+            device_voltage = float(voltage_magnitudes[control.bus_index])
+            lower = control.minimum_reactive_pu * control_voltage**2
+            upper = control.maximum_reactive_pu * control_voltage**2
+            if lower > upper:
+                raise PowerFlowError(
+                    "static VAR compensator has inconsistent reactive limits"
+                )
+            if control.mode == "I":
+                reactive_pu = (
+                    (control.reference_voltage_pu - control_voltage)
+                    * device_voltage
+                    / control.slope
+                )
+                derivative_control = -device_voltage / control.slope
+                derivative_device = (
+                    control.reference_voltage_pu - control_voltage
+                ) / control.slope
+            else:
+                reactive_pu = (
+                    control.reference_voltage_pu - control_voltage
+                ) / control.slope
+                derivative_control = -1.0 / control.slope
+                derivative_device = 0.0
+            if reactive_pu < lower:
+                reactive_pu = lower
+                derivative_control = 2.0 * control.minimum_reactive_pu * control_voltage
+                derivative_device = 0.0
+            elif reactive_pu > upper:
+                reactive_pu = upper
+                derivative_control = 2.0 * control.maximum_reactive_pu * control_voltage
+                derivative_device = 0.0
+            injections[control.bus_index] += reactive_pu
+            control_key = (control.bus_index, control.controlled_bus_index)
+            derivatives[control_key] = (
+                derivatives.get(control_key, 0.0) + derivative_control
+            )
+            if derivative_device:
+                device_key = (control.bus_index, control.bus_index)
+                derivatives[device_key] = (
+                    derivatives.get(device_key, 0.0) + derivative_device
+                )
+        return injections, derivatives
+
+    @staticmethod
+    def _svc_jacobian(
+        derivatives: dict[tuple[int, int], float],
+        non_reference: list[int],
+        pq_buses: list[int],
+        shape: tuple[int, int],
+    ) -> csr_matrix:
+        reactive_row = {bus: row for row, bus in enumerate(pq_buses)}
+        voltage_column = {
+            bus: len(non_reference) + column for column, bus in enumerate(pq_buses)
+        }
+        entries = [
+            (
+                reactive_row[svc_bus],
+                voltage_column[voltage_bus],
+                -derivative,
+            )
+            for (svc_bus, voltage_bus), derivative in derivatives.items()
+            if svc_bus in reactive_row and voltage_bus in voltage_column
+        ]
+        if not entries:
+            return csr_matrix(shape, dtype=np.float64)
+        rows, columns, values = zip(*entries, strict=True)
+        return coo_matrix(
+            (values, (rows, columns)),
+            shape=shape,
+            dtype=np.float64,
+        ).tocsr()
+
+    @classmethod
+    def _warm_start_angles(
+        cls,
+        y_bus: csr_matrix,
+        voltage_magnitudes: FloatArray,
+        angles: FloatArray,
+        active_power_specified: FloatArray,
+        non_reference: list[int],
+        pq_buses: list[int],
+    ) -> FloatArray:
+        """Improve parsed voltage angles by matching active-power injections."""
+        for _ in range(24):
+            calculated_p, calculated_q = cls._calculate_power(
+                y_bus, voltage_magnitudes, angles
+            )
+            mismatch = (
+                active_power_specified[non_reference] - calculated_p[non_reference]
+            )
+            if not mismatch.size or np.max(np.abs(mismatch)) <= 0.1:
+                break
+            jacobian = cls._build_sparse_jacobian(
+                y_bus,
+                voltage_magnitudes,
+                angles,
+                calculated_p,
+                calculated_q,
+                non_reference,
+                pq_buses,
+            )[: len(non_reference), : len(non_reference)]
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", MatrixRankWarning)
+                    step = np.asarray(spsolve(jacobian, mismatch), dtype=np.float64)
+            except (MatrixRankWarning, RuntimeError, ValueError):
+                break
+            if not np.all(np.isfinite(step)):
+                break
+
+            current_norm = float(np.linalg.norm(mismatch))
+            scale = 1.0
+            accepted = False
+            for _ in range(8):
+                trial_angles = angles.copy()
+                trial_angles[non_reference] += scale * step
+                trial_p, _ = cls._calculate_power(
+                    y_bus, voltage_magnitudes, trial_angles
+                )
+                trial_mismatch = (
+                    active_power_specified[non_reference] - trial_p[non_reference]
+                )
+                if float(np.linalg.norm(trial_mismatch)) < current_norm:
+                    angles = trial_angles
+                    accepted = True
+                    break
+                scale *= 0.5
+            if not accepted:
+                break
+        return angles
 
     @staticmethod
     def _apply_q_limits(
@@ -855,32 +1842,70 @@ class NewtonRaphsonACPF:
         q_limit_events: list[str],
         generators: tuple[Generator, ...],
         loads: tuple[Load, ...],
-        lines: tuple[Line, ...],
+        lines: tuple[ACBranch, ...],
         transformers: tuple[Transformer2W, ...],
+        transformer_tap_overrides: Mapping[UUID, float] | None = None,
+        phase_shift_overrides: Mapping[UUID, float] | None = None,
+        *,
+        original_buses: tuple[ACBus, ...] | None = None,
+        reported_buses: tuple[ACBus, ...] | None = None,
+        bus_index: dict[int, int] | None = None,
     ) -> ACPFResult:
-        bus_results = tuple(
-            ACBusPowerFlowResult(
+        original_buses = original_buses or buses
+        bus_index = bus_index or {bus.number: index for index, bus in enumerate(buses)}
+        representative_numbers = {buses[index].number for index in range(len(buses))}
+        reported_buses = reported_buses or original_buses
+
+        def build_bus_result(bus: ACBus) -> ACBusPowerFlowResult:
+            reduced_index = bus_index.get(bus.number)
+            if reduced_index is None:
+                return ACBusPowerFlowResult(
+                    number=bus.number,
+                    name=bus.name,
+                    bus_type=bus.bus_type,
+                    voltage_magnitude_pu=bus.voltage_pu,
+                    voltage_angle_degrees=bus.angle_degrees,
+                    active_power_injection_pu=0.0,
+                    reactive_power_injection_pu=0.0,
+                    active_mismatch_pu=None,
+                    reactive_mismatch_pu=None,
+                    representative_bus=bus.number,
+                )
+            is_representative = bus.number in representative_numbers
+            return ACBusPowerFlowResult(
                 number=bus.number,
                 name=bus.name,
-                bus_type=final_bus_types[index],
-                voltage_magnitude_pu=float(voltage_magnitudes[index]),
-                voltage_angle_degrees=math.degrees(float(angles[index])),
-                active_power_injection_pu=float(calculated_p[index]),
-                reactive_power_injection_pu=float(calculated_q[index]),
+                bus_type=(
+                    final_bus_types[reduced_index]
+                    if is_representative
+                    else bus.bus_type
+                ),
+                voltage_magnitude_pu=float(voltage_magnitudes[reduced_index]),
+                voltage_angle_degrees=math.degrees(float(angles[reduced_index])),
+                active_power_injection_pu=(
+                    float(calculated_p[reduced_index]) if is_representative else 0.0
+                ),
+                reactive_power_injection_pu=(
+                    float(calculated_q[reduced_index]) if is_representative else 0.0
+                ),
                 active_mismatch_pu=(
-                    float(p_specified[index] - calculated_p[index])
-                    if final_bus_types[index] not in (ACBusTypes.REF, ACBusTypes.SLACK)
+                    float(p_specified[reduced_index] - calculated_p[reduced_index])
+                    if is_representative
+                    and final_bus_types[reduced_index]
+                    not in (ACBusTypes.REF, ACBusTypes.SLACK)
                     else None
                 ),
                 reactive_mismatch_pu=(
-                    float(q_specified[index] - calculated_q[index])
-                    if final_bus_types[index] == ACBusTypes.PQ
+                    float(q_specified[reduced_index] - calculated_q[reduced_index])
+                    if is_representative
+                    and final_bus_types[reduced_index] == ACBusTypes.PQ
                     else None
                 ),
+                representative_bus=buses[reduced_index].number,
+                collapsed=bus.number != buses[reduced_index].number,
             )
-            for index, bus in enumerate(buses)
-        )
-        bus_index = {bus.number: index for index, bus in enumerate(buses)}
+
+        bus_results = tuple(build_bus_result(bus) for bus in reported_buses)
         generators_by_bus: dict[int, list[Generator]] = {}
         for generator in generators:
             index = bus_index[generator.bus.number]
@@ -918,10 +1943,20 @@ class NewtonRaphsonACPF:
         )
         voltage = voltage_magnitudes * np.exp(1j * angles)
         line_results = NewtonRaphsonACPF._build_branch_results(
-            lines, voltage, bus_index, settings.base_power_mva
+            lines,
+            voltage,
+            bus_index,
+            settings.base_power_mva,
+            transformer_tap_overrides or {},
+            phase_shift_overrides or {},
         )
         transformer_results = NewtonRaphsonACPF._build_branch_results(
-            transformers, voltage, bus_index, settings.base_power_mva
+            transformers,
+            voltage,
+            bus_index,
+            settings.base_power_mva,
+            transformer_tap_overrides or {},
+            phase_shift_overrides or {},
         )
         return ACPFResult(
             settings=settings,
@@ -934,28 +1969,62 @@ class NewtonRaphsonACPF:
         )
 
     @staticmethod
+    def _initial_state_for_reduced_bus(
+        original_buses: tuple[ACBus, ...],
+        members: tuple[int, ...],
+        representative_index: int,
+        initial_bus_state: Mapping[int, tuple[float, float]] | None,
+    ) -> tuple[float, float]:
+        if initial_bus_state is None:
+            raise ValueError("initial_bus_state is required")
+        for index in (representative_index, *members):
+            number = original_buses[index].number
+            if number in initial_bus_state:
+                return initial_bus_state[number]
+        representative = original_buses[representative_index]
+        return representative.voltage_pu, representative.angle_degrees
+
+    @staticmethod
     def _build_branch_results(
-        branches: tuple[Line | Transformer2W, ...],
+        branches: tuple[ACBranch, ...],
         voltage: ComplexArray,
         bus_index: dict[int, int],
         base_power_mva: float,
+        transformer_tap_overrides: Mapping[UUID, float] | None = None,
+        phase_shift_overrides: Mapping[UUID, float] | None = None,
     ) -> tuple[ACBranchPowerFlowResult, ...]:
         results = []
         for branch in branches:
+            from_index = bus_index[branch.from_bus.number]
+            to_index = bus_index[branch.to_bus.number]
+            if from_index == to_index:
+                continue
             impedance = complex(branch.resistance_pu, branch.reactance_pu)
+            if impedance == 0j:
+                raise PowerFlowError(
+                    f"branch {branch.name!r} has zero series impedance"
+                )
             series_admittance = 1.0 / impedance
             charging_admittance = (
                 0.5j * branch.susceptance * branch.susceptance_base / base_power_mva
             )
             is_transformer = isinstance(branch, Transformer2W)
             is_phase_shifter = isinstance(branch, PhaseShiftingTransformer)
-            tap_ratio = branch.tap_pu if is_transformer else 1.0
+            tap_ratio = (
+                (transformer_tap_overrides or {}).get(branch.uuid, branch.tap_pu)
+                if is_transformer
+                else 1.0
+            )
             phase_shift = (
-                math.radians(branch.phase_shift_degrees) if is_phase_shifter else 0.0
+                math.radians(
+                    (phase_shift_overrides or {}).get(
+                        branch.uuid, branch.phase_shift_degrees
+                    )
+                )
+                if is_phase_shifter
+                else 0.0
             )
             tap = tap_ratio * np.exp(1j * phase_shift)
-            from_index = bus_index[branch.from_bus.number]
-            to_index = bus_index[branch.to_bus.number]
             voltage_from = voltage[from_index]
             voltage_to = voltage[to_index]
             y_ff = (series_admittance + charging_admittance) / abs(tap) ** 2
@@ -976,9 +2045,9 @@ class NewtonRaphsonACPF:
                     reactive_power_from_pu=float(power_from.imag),
                     active_power_to_pu=float(power_to.real),
                     reactive_power_to_pu=float(power_to.imag),
-                    tap_pu=branch.tap_pu if is_transformer else None,
+                    tap_pu=tap_ratio if is_transformer else None,
                     phase_shift_degrees=(
-                        branch.phase_shift_degrees if is_phase_shifter else None
+                        math.degrees(phase_shift) if is_phase_shifter else None
                     ),
                 )
             )

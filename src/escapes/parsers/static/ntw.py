@@ -1027,7 +1027,7 @@ class NTWParser:
             transformer_resistance_pu=self._float(
                 record, 4, f"{field_prefix}.RTRFC_PU", path
             ),
-            transformer_reactance_pu=self._float(
+            transformer_reactance_ohm=self._float(
                 record, 5, f"{field_prefix}.XTRFC_PU", path
             ),
             base_voltage_kv=self._float(record, 6, f"{field_prefix}.BASE_KV", path),
