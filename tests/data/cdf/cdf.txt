@@ -1,4 +1,4 @@
-Partial Description of the IEEE Common Data Format for the    
+Partial Description of the IEEE Common Data Format for the
 Exchange of Solved Load Flow Data
 
 The complete description can be found in the paper "Common Data
@@ -161,7 +161,7 @@ Interchange Data *
 Section start card
 ------------------
 
-Columns  1-16   INTERCHANGE DATA FOLLOWS (not clear that any more than 
+Columns  1-16   INTERCHANGE DATA FOLLOWS (not clear that any more than
                 first word is significant).
 Columns 40?- ?  NNNNN ITEMS (column not clear, I would not count on this)
 
@@ -205,4 +205,3 @@ Section end card:
 -----------------
 
 Columns  1- 3   -999
-
