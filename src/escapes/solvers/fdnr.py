@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 import numpy as np
@@ -29,15 +29,15 @@ from escapes.models.static import (
     TransformerControl,
 )
 from escapes.printing import (
-    print_iteration_history,
+    IterationTablePrinter,
     print_maximum_bus_mismatches,
 )
 from escapes.solvers._acdc import LCCLink
+from escapes.solvers._shunts import switched_shunt_injections
 from escapes.solvers.nr import (
     ACPFResult,
     NewtonRaphsonACPF,
     NewtonRaphsonIteration,
-    PowerFlowConvergenceError,
     PowerFlowError,
     _SVCControl,
 )
@@ -72,7 +72,7 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
     formed once and factored through reduced linear solves each cycle.
     """
 
-    def solve(
+    def _solve(
         self,
         system: PowerFlowCase,
         *,
@@ -170,7 +170,11 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
             settings.base_power_mva,
             transformer_tap_overrides=transformer_tap_overrides,
             phase_shift_overrides=phase_shift_overrides,
-            shunt_power_injections=shunt_power_injections,
+            shunt_power_injections=(
+                switched_shunt_injections(system)
+                if shunt_power_injections is None
+                else shunt_power_injections
+            ),
             fixed_bus_shunts={
                 bus.number: (bus.shunt_conductance, bus.shunt_susceptance)
                 for bus in original_buses
@@ -439,6 +443,26 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
                 q_voltage_iterations=q_voltage_iterations,
             )
 
+        printer = (
+            IterationTablePrinter(
+                solver_name=type(self).__name__,
+                base_power_mva=settings.base_power_mva,
+            )
+            if self._print_iterations
+            else None
+        )
+        if printer is not None:
+            printer.start()
+
+        def finish(*, converged: bool, message: str) -> FastDecoupledResult:
+            result = build_result()
+            if self._print_iterations:
+                print_maximum_bus_mismatches(
+                    result.buses,
+                    base_power_mva=settings.base_power_mva,
+                )
+            return replace(result, converged=converged, message=message)
+
         calculated_p, calculated_q = evaluate_power()
         active, reactive, max_active, max_reactive, _ = mismatches(
             calculated_p, calculated_q
@@ -456,20 +480,11 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
         )
         iteration_metrics.append(initial_iteration)
         common_iteration_metrics.append(initial_iteration)
+        if printer is not None:
+            printer.row(initial_iteration)
 
         if max_active <= active_tolerance_pu and max_reactive <= reactive_tolerance_pu:
-            result = build_result()
-            if self._print_iterations:
-                print_iteration_history(
-                    result.iterations,
-                    solver_name=type(self).__name__,
-                    base_power_mva=settings.base_power_mva,
-                )
-                print_maximum_bus_mismatches(
-                    result.buses,
-                    base_power_mva=settings.base_power_mva,
-                )
-            return result
+            return finish(converged=True, message="")
 
         previous_active = max_active
         previous_reactive = max_reactive
@@ -575,12 +590,16 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
                             break
                     voltage_scale *= 0.5
                 if not accepted_voltage_step:
-                    raise PowerFlowConvergenceError(
-                        "Fast-decoupled reactive update could not reduce the "
-                        f"reactive mismatch at cycle {cycle}; current norm is "
-                        f"{float(np.linalg.norm(q_mismatches)):.6g}, best trial "
-                        f"norm is {best_trial_norm:.6g}, and correction magnitude "
-                        f"is {self._max_abs(voltage_corrections):.6g}"
+                    calculated_p, calculated_q = evaluate_power()
+                    return finish(
+                        converged=False,
+                        message=(
+                            "Fast-decoupled reactive update could not reduce the "
+                            f"reactive mismatch at cycle {cycle}; current norm is "
+                            f"{float(np.linalg.norm(q_mismatches)):.6g}, best "
+                            f"trial norm is {best_trial_norm:.6g}, and correction "
+                            f"magnitude is {self._max_abs(voltage_corrections):.6g}"
+                        ),
                     )
             self._validate_iterate(buses, voltage_magnitudes, angles)
             voltage_step_pu = voltage_scale * self._max_abs(voltage_corrections)
@@ -597,6 +616,8 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
             )
             iteration_metrics.append(iteration)
             common_iteration_metrics.append(iteration)
+            if printer is not None:
+                printer.row(iteration)
             _, _, max_active, max_reactive, _ = mismatches(calculated_p, calculated_q)
             p_angle_iterations += 1
             q_voltage_iterations += 1
@@ -604,32 +625,18 @@ class FastDecoupledNewtonRaphsonACPF(NewtonRaphsonACPF):
                 max_active <= active_tolerance_pu
                 and max_reactive <= reactive_tolerance_pu
             ):
-                result = build_result()
-                if self._print_iterations:
-                    print_iteration_history(
-                        result.iterations,
-                        solver_name=type(self).__name__,
-                        base_power_mva=settings.base_power_mva,
-                    )
-                    print_maximum_bus_mismatches(
-                        result.buses,
-                        base_power_mva=settings.base_power_mva,
-                    )
-                return result
+                return finish(converged=True, message="")
             previous_active = max_active
             previous_reactive = max_reactive
 
-        if self._print_iterations:
-            print_iteration_history(
-                iteration_metrics,
-                solver_name=type(self).__name__,
-                base_power_mva=settings.base_power_mva,
-            )
-        raise PowerFlowConvergenceError(
-            f"Fast-decoupled Newton-Raphson did not converge after "
-            f"{settings.max_iterations} cycles; maximum active mismatch is "
-            f"{previous_active * settings.base_power_mva:.6g} MW and reactive "
-            f"mismatch is {previous_reactive * settings.base_power_mva:.6g} MVAr"
+        return finish(
+            converged=False,
+            message=(
+                f"Fast-decoupled Newton-Raphson did not converge after "
+                f"{settings.max_iterations} cycles; maximum active mismatch is "
+                f"{previous_active * settings.base_power_mva:.6g} MW and reactive "
+                f"mismatch is {previous_reactive * settings.base_power_mva:.6g} MVAr"
+            ),
         )
 
     @staticmethod

@@ -35,7 +35,6 @@ from escapes.printing import (
 from escapes.solvers import (
     ACDCPowerFlowResult,
     NewtonRaphsonACPF,
-    PowerFlowConvergenceError,
     PowerFlowError,
 )
 from escapes.system import PowerFlowCase
@@ -248,11 +247,14 @@ def test_newton_raphson_enforces_reactive_generation_limits() -> None:
     assert result.buses_by_number[301].bus_type == ACBusTypes.PQ
 
 
-def test_newton_raphson_raises_on_non_convergence() -> None:
+def test_newton_raphson_flags_non_convergence() -> None:
     system = load_system(_FIXTURES / "d_9nodes.pwf")
 
-    with pytest.raises(PowerFlowConvergenceError, match="did not converge"):
-        NewtonRaphsonACPF(max_iterations=0).solve(system)
+    result = NewtonRaphsonACPF(max_iterations=0).solve(system)
+
+    assert not result.converged
+    assert "did not converge" in result.message
+    assert result.buses
 
 
 def test_newton_raphson_assigns_reference_to_unreferenced_island() -> None:

@@ -1,6 +1,6 @@
 ---
 title: PWF parser
-description: How fixed-width ANAREDE PWF input becomes an ESCAPES system.
+description: How fixed column PWF input becomes a system.
 ---
 
 Use the public `load_system()` API to load a supported system file:
@@ -12,7 +12,7 @@ system = load_system("case.pwf")
 ```
 
 It selects the parser from the file extension. PWF and NTW are supported;
-this page describes ANAREDE `.pwf` parsing. Its internal parser separates
+this page describes the `.pwf` and `.ntw`  parsing. Its internal parser separates
 lexical reading from model construction: `read()` produces schema-shaped
 records, while `parse()` resolves references and creates a `PowerFlowCase`.
 
@@ -90,6 +90,16 @@ a voltage-level heuristic; it does not assert that tap-changing equipment was
 explicitly specified in the input. Explicit tap limits also identify an
 `LTCTransformer`.
 
+Source conventions are converted to the model as follows:
+
+- `DLIN` circuit numbers occupy columns 16–17 (`Nc`).
+- `DLIN.Phs` is negated, and the `DCTR` phase limits are negated and swapped:
+  ANAREDE's positive phase shift advances the from side, whereas the model
+  uses the MATPOWER convention.
+- A `DBAR` bus in state `D` is out of service, and every branch, load,
+  generator, shunt, and converter station attached to it is taken out of
+  service too.
+
 The Brazilian `case01_flow.pwf` also exercises 1,679 DBSH controllers with 1,217
 bus shunt banks and 675 line shunt banks, 10 phase-shifting transformers, 2,248
 tap-limit LTC transformers, and 4,861 branches classified as LTC transformers
@@ -97,9 +107,10 @@ by the voltage-level heuristic (7,109 total), 167 areas with 167 interchange
 records, 126 series
 compensators, 48 static VAR compensators, and 17 two-terminal LCC links with
 their 34 converter stations and controls. These components are available in the
-system model; the NR and FDNR solvers currently solve the AC network and do not
-yet model HVDC converter equations. DTPF transfer constraints are read as PWF
-records but are not yet represented as system components.
+system model. The AC solvers apply the switched shunts, and the sequential and
+unified AC/DC solvers model the LCC links; see
+[AC/DC power flow](../algorithms/acdc-power-flow/). DTPF transfer constraints
+are read as PWF records but are not yet represented as system components.
 
 The parser assembles components into `PowerFlowCase`, whose default display mode is
 per-unit. Unit display can be changed to natural units without changing the

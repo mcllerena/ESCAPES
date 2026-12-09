@@ -1934,7 +1934,7 @@
       "dlin_circuit": {
         "column": {
           "end": 17,
-          "start": 17
+          "start": 16
         },
         "default": "",
         "description": "Identification number of the parallel AC circuit.",

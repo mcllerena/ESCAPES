@@ -1,4 +1,4 @@
-"""Reader for NTW files (Anarede & Organon)."""
+"""Parser for NTW (network) files."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from escapes.models.static import (
     Generator,
     Line,
     LineMutualImpedance,
+    LineShuntBank,
     Load,
     LTCTransformer,
     NTWConverterTerminalData,
@@ -84,7 +85,7 @@ class _NTWRecord:
 
 
 class NTWParser:
-    """Map core ANAREDE NTW records to ESCAPES static network models.
+    """Map core NTW records to ESCAPES static network models.
 
     Core network records, area settings, NTW FACTS devices, series capacitors,
     DC links, and line mutual impedances are translated. Unsupported electrical
@@ -569,8 +570,8 @@ class NTWParser:
         buses: dict[int, ACBus],
         base_power_mva: float,
         path: Path,
-    ) -> list[Line | LTCTransformer]:
-        lines: list[Line | LTCTransformer] = []
+    ) -> list[Line | LTCTransformer | SwitchedShunt | LineShuntBank]:
+        lines: list[Line | LTCTransformer | SwitchedShunt | LineShuntBank] = []
         for record in records:
             self._require_length(record, 11, path)
             from_bus = self._referenced_bus(
@@ -614,7 +615,71 @@ class NTWParser:
                 lines.append(LTCTransformer(**line_data))
             else:
                 lines.append(Line(**line_data))
+            lines.extend(
+                self._build_line_terminal_shunts(
+                    record, from_bus, to_bus, circuit, base_power_mva, path
+                )
+            )
         return lines
+
+    def _build_line_terminal_shunts(
+        self,
+        record: _NTWRecord,
+        from_bus: ACBus,
+        to_bus: ACBus,
+        circuit: str,
+        base_power_mva: float,
+        path: Path,
+    ) -> list[SwitchedShunt | LineShuntBank]:
+        """Build line reactors from the SHTF1/SHTT1 ... SHTF3/SHTT3 fields.
+
+        Each bank is a ``(status, G, B)`` triple in system-base p.u.; banks
+        alternate between the from and to terminals.
+        """
+        components: list[SwitchedShunt | LineShuntBank] = []
+        for bank_index, offset in enumerate(range(22, 40, 3)):
+            if len(record.values) < offset + 3:
+                break
+            side, terminal = (
+                ("from", from_bus) if bank_index % 2 == 0 else ("to", to_bus)
+            )
+            number = bank_index // 2 + 1
+            field = f"TRANSMISSION LINE.BSHT{side[0].upper()}{number}_PU"
+            status = self._status(record, offset, field, path)
+            conductance = self._float(record, offset + 1, field, path)
+            susceptance = self._float(record, offset + 2, field, path)
+            if not status or susceptance == 0.0:
+                continue
+            if conductance != 0.0:
+                raise self._record_error(
+                    record, path, field, "line-shunt conductance is not supported"
+                )
+            name = (
+                f"line-shunt-{from_bus.number}-{to_bus.number}-{circuit}-{side}{number}"
+            )
+            bank = LineShuntBank(
+                name=f"{name}-bank",
+                bank_number=number,
+                reactive_power_per_unit=susceptance * base_power_mva,
+                ext=self._source_ext(record),
+            )
+            components.extend(
+                (
+                    bank,
+                    SwitchedShunt(
+                        name=name,
+                        from_bus=from_bus,
+                        to_bus=to_bus,
+                        circuit=circuit,
+                        control_mode="F",
+                        initial_reactive_injection=susceptance * base_power_mva,
+                        extremity_bus=terminal,
+                        banks=[bank],
+                        ext=self._source_ext(record),
+                    ),
+                )
+            )
+        return components
 
     def _build_transformers(
         self,
@@ -1215,5 +1280,5 @@ class NTWParser:
 
 
 def parse_ntw(source: str | Path) -> PowerFlowCase:
-    """Parse an ANAREDE NTW file into an ESCAPES power system."""
+    """Parse a NTW file into an ESCAPES power system."""
     return NTWParser().parse(source)

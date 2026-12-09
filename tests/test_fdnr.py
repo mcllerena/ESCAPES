@@ -9,7 +9,6 @@ from escapes.models.static import ACBus, ACBusTypes
 from escapes.solvers import (
     FastDecoupledNewtonRaphsonACPF,
     NewtonRaphsonACPF,
-    PowerFlowConvergenceError,
     PowerFlowError,
 )
 
@@ -67,11 +66,13 @@ def test_fast_decoupled_uses_shared_pwf_options_and_prints_iterations(
     assert result.iterations[-1].max_q_over_v_before_update_pu >= 0
 
 
-def test_fast_decoupled_raises_when_iteration_limit_is_exhausted() -> None:
+def test_fast_decoupled_flags_exhausted_iteration_limit() -> None:
     system = load_system(_FIXTURES / "d_9nodes.pwf")
 
-    with pytest.raises(PowerFlowConvergenceError, match="Fast-decoupled"):
-        FastDecoupledNewtonRaphsonACPF(max_iterations=0).solve(system)
+    result = FastDecoupledNewtonRaphsonACPF(max_iterations=0).solve(system)
+
+    assert not result.converged
+    assert "Fast-decoupled" in result.message
 
 
 def test_fast_decoupled_rejects_isolated_bus_type() -> None:

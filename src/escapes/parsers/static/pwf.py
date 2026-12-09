@@ -1,4 +1,4 @@
-"""Reader for PWF files (Anarede & Organon)."""
+"""Parser for PWF (powerflow) files."""
 
 from __future__ import annotations
 
@@ -451,6 +451,7 @@ class PWFParser:
                 area_component=area_components.get(area_number),
                 shunt_status=not math.isclose(capacitor_reactor, 0.0, abs_tol=1e-12),
                 shunt_susceptance=capacitor_reactor,
+                available=str(record.get("state", "L")).strip().upper() != "D",
                 ext=self._source_ext("DBAR", record),
             )
 
@@ -718,7 +719,9 @@ class PWFParser:
             tap = raw_tap if raw_tap is not None else 1.0
             min_tap = self._optional_float(record.get("tap_minimum"))
             max_tap = self._optional_float(record.get("tap_maximum"))
-            phase_shift = self._float(
+            # ANAREDE's positive Phs advances the from-bus side; the model
+            # follows the MATPOWER convention, where positive delays it.
+            phase_shift = -self._float(
                 record.get("phase_shift"), "DLIN.phase_shift", path
             )
             from_base = from_bus.base_voltage_kv
@@ -1030,11 +1033,12 @@ class PWFParser:
                     max_voltage=self._optional_float(record.get("maximum_voltage")),
                     voltage_control_type=str(record.get("voltage_control_type", "C")),
                     phase_mode=str(record.get("phase_mode", "C")),
-                    min_phase_shift=self._optional_float(
-                        record.get("minimum_phase_shift")
+                    # Negated and swapped into the model phase-shift convention.
+                    min_phase_shift=self._negated(
+                        self._optional_float(record.get("maximum_phase_shift"))
                     ),
-                    max_phase_shift=self._optional_float(
-                        record.get("maximum_phase_shift")
+                    max_phase_shift=self._negated(
+                        self._optional_float(record.get("minimum_phase_shift"))
                     ),
                     phase_control_type=str(record.get("phase_control_type", "F")),
                     specified_value=self._optional_float(record.get("specified_value")),
@@ -1278,6 +1282,7 @@ class PWFParser:
                     from_bus=from_bus,
                     to_bus=to_bus,
                     circuit=circuit,
+                    available=link_data.available if link_data is not None else True,
                     resistance=self._float(
                         record.get("resistance"), "DCLI.resistance", path
                     ),
@@ -1294,9 +1299,34 @@ class PWFParser:
                 )
             )
 
+        self._deenergize_disconnected_buses(components)
         system = PowerFlowCase(name=document.title or path.stem)
         system.add_components(*components)
         return system
+
+    @staticmethod
+    def _negated(value: float | None) -> float | None:
+        return None if value is None else -value
+
+    @staticmethod
+    def _deenergize_disconnected_buses(components: list[BaseComponent]) -> None:
+        """Take out of service every AC component attached to a DBAR ``D`` bus."""
+        off_buses = {
+            id(component)
+            for component in components
+            if isinstance(component, ACBus) and not component.available
+        }
+        if not off_buses:
+            return
+        for component in components:
+            if isinstance(component, ACBus) or not component.available:
+                continue
+            terminals = (
+                getattr(component, name, None)
+                for name in ("bus", "from_bus", "to_bus", "ac_bus")
+            )
+            if any(id(terminal) in off_buses for terminal in terminals):
+                component.available = False
 
     @staticmethod
     def _key(value: Any) -> str:

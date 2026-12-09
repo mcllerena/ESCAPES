@@ -75,8 +75,11 @@ Here, $H=\partial P/\partial\theta$, $N=\partial P/\partial |V|$,
 $M=\partial Q/\partial\theta$, and $L=\partial Q/\partial |V|$. ESCAPES
 evaluates these derivatives from the current `Ybus`, voltage magnitudes,
 angles, and calculated injections. It solves the linear system for the
-correction, optionally clips the angle and voltage steps, and updates only the
-unknown state variables.
+correction, optionally scales the whole correction so that its largest angle
+and voltage components respect the step limits (preserving the Newton
+direction), and updates only the unknown state variables. Switched-shunt
+(`DBSH`) banks are included in `Ybus` at their initial values; line reactors
+connect at their extremity bus while their circuit is in service.
 
 ## Workflow
 
@@ -107,6 +110,10 @@ per-unit tolerances. The API accepts physical MW/MVAr tolerance values and
 normalizes them by the case MVA base. Invalid network states, singular
 Jacobians, non-finite mismatches, and iteration exhaustion are surfaced as
 solver errors rather than returned as converged results.
+
+For LCC HVDC links, the same Newton solver can be coupled to the DC equations
+using either a sequential or unified approach; see
+[Sequential and unified AC/DC power flow](../acdc-power-flow/).
 
 ## Code and references
 

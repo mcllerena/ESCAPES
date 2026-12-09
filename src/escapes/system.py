@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from pathlib import Path
 
 from infrasys.system import (
     System as InfraSysSystem,
@@ -152,6 +153,7 @@ class PowerFlowCase(InfraSysSystem):
     ) -> None:
         super().__init__(*args, **kwargs)
         self.units = units
+        self.source_path: Path | None = None
 
     @property
     def units(self) -> UnitSystem:

@@ -2,31 +2,26 @@
 
 from pathlib import Path
 
-from escapes import load_system
-from escapes.printing import (
-    get_bus_results,
-    get_gen_results,
-    get_line_results,
-    get_transformer_results,
-)
-from escapes.solvers import FastDecoupledNewtonRaphsonACPF
+from escapes import export_results, load_system
+from escapes.solvers import NewtonRaphsonACPF
 
 case_path = (
-    Path(__file__).resolve().parents[1] / "tests" / "data" / "pwf" / "d_9nodes.pwf"
+    Path(__file__).resolve().parents[1] / "tests" / "data" / "pwf" / "case01_flow.pwf"
 )
 system = load_system(case_path)
-result = FastDecoupledNewtonRaphsonACPF(
+solver = NewtonRaphsonACPF(
     max_iterations=20,
     tolerance=1e-6,
     print_iterations=True,
-).solve(system)
-
-print(f"\nConverged in {result.iteration_count} iteration(s).")
-base_power_mva = result.settings.base_power_mva
-bus_results = get_bus_results(result.buses, base_power_mva=base_power_mva)
-gen_results = get_gen_results(result.generators, base_power_mva=base_power_mva)
-line_results = get_line_results(result.lines, base_power_mva=base_power_mva)
-transformer_results = get_transformer_results(
-    result.transformers,
-    base_power_mva=base_power_mva,
+    approach="unified",
 )
+result = solver.solve(system)
+if result.converged:
+    print(
+        f"\nConverged in {result.iteration_count} iteration(s) "
+        f"in {result.solve_time_seconds:.2f} s."
+    )
+
+# Default name: "{case_name}_sol_{solver}_results.xlsx" in the working directory.
+# Pass output_path="my_results.xlsx" (or a directory) to choose the file.
+export_results(system, result)

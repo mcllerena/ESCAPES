@@ -276,7 +276,16 @@ def test_ntw_large_case_maps_switched_shunts_and_all_supported_equipment() -> No
         interchange.area is areas[interchange.area.number]
         for interchange in interchanges
     )
-    assert len(switched_shunts) == 1_064
+    bus_shunts = [shunt for shunt in switched_shunts if shunt.to_bus is None]
+    line_shunts = [shunt for shunt in switched_shunts if shunt.to_bus is not None]
+    assert len(bus_shunts) == 1_064
+    assert len(line_shunts) == 586
+    assert sum(shunt.initial_reactive_injection for shunt in line_shunts) == (
+        pytest.approx(-67_579.1)
+    )
+    assert all(
+        shunt.extremity_bus in (shunt.from_bus, shunt.to_bus) for shunt in line_shunts
+    )
     assert len(tuple(system.get_components(BusShuntBank))) == 1_310
     assert len(tuple(system.get_components(SeriesCapacitor))) == 126
     assert len(tuple(system.get_components(TwoTerminalLCCLine))) == 17

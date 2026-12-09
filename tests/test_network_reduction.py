@@ -86,9 +86,7 @@ def test_network_reduction_preserves_controlled_and_non_neutral_transformers() -
 
     assert reduced.members == ((0, 1), (2,), (3,), (4,))
     assert reduced.bus_number_to_reduced_index == {1: 0, 2: 0, 3: 1, 4: 2, 5: 3}
-    expanded = reduced.expand_voltage(
-        np.array([1 + 0j, 2 + 0j, 3 + 0j, 4 + 0j])
-    )
+    expanded = reduced.expand_voltage(np.array([1 + 0j, 2 + 0j, 3 + 0j, 4 + 0j]))
     assert expanded.tolist() == [
         1 + 0j,
         1 + 0j,

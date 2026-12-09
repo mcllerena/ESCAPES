@@ -130,6 +130,78 @@ class BranchPowerFlowMetrics(Protocol):
     def phase_shift_degrees(self) -> float | None: ...
 
 
+_ITERATION_HEADERS = (
+    "Iter",
+    "max |dP| MW",
+    "max |dQ| MVAr",
+    "||r||inf p.u.",
+    "||r||2 p.u.",
+    "max |dtheta| deg",
+    "max |dV| p.u.",
+)
+# Fixed widths let rows be printed as soon as each iteration finishes.
+_ITERATION_WIDTHS = (4, 13, 13, 14, 14, 16, 13)
+
+
+class IterationTablePrinter:
+    """Print an iteration table header once and then one row per iteration."""
+
+    def __init__(
+        self,
+        *,
+        solver_name: str,
+        base_power_mva: float,
+        file: TextIO | None = None,
+    ) -> None:
+        if base_power_mva <= 0:
+            raise ValueError("base_power_mva must be positive")
+        self._title = f"{solver_name} iterations"
+        self._base_power_mva = base_power_mva
+        self._file = file
+        self._started = False
+
+    def start(self) -> None:
+        """Print the table title and column headers."""
+        print(f"\n{self._title}", file=self._file)
+        print(self._border("-"), file=self._file)
+        print(self._render(_ITERATION_HEADERS), file=self._file)
+        print(self._border("="), file=self._file, flush=True)
+        self._started = True
+
+    def row(self, metrics: IterationMetrics) -> None:
+        """Print one iteration row immediately."""
+        if not self._started:
+            self.start()
+        cells = (
+            str(metrics.iteration),
+            f"{metrics.max_active_mismatch_pu * self._base_power_mva:.6f}",
+            f"{metrics.max_reactive_mismatch_pu * self._base_power_mva:.6f}",
+            f"{metrics.residual_inf_pu:.8e}",
+            f"{metrics.residual_l2_pu:.8e}",
+            f"{metrics.max_angle_step_degrees:.8f}",
+            f"{metrics.max_voltage_step_pu:.8f}",
+        )
+        print(self._render(cells), file=self._file)
+        print(self._border("-"), file=self._file, flush=True)
+
+    @staticmethod
+    def _border(character: str) -> str:
+        return (
+            "+" + "+".join(character * (width + 2) for width in _ITERATION_WIDTHS) + "+"
+        )
+
+    @staticmethod
+    def _render(cells: Sequence[str]) -> str:
+        return (
+            "|"
+            + "|".join(
+                f" {cell:>{width}} "
+                for cell, width in zip(cells, _ITERATION_WIDTHS, strict=True)
+            )
+            + "|"
+        )
+
+
 def print_iteration_history(
     iterations: Iterable[IterationMetrics],
     *,
@@ -138,36 +210,12 @@ def print_iteration_history(
     file: TextIO | None = None,
 ) -> None:
     """Print iteration mismatches, residual norms, and state corrections."""
-    if base_power_mva <= 0:
-        raise ValueError("base_power_mva must be positive")
-
-    rows = [
-        (
-            str(row.iteration),
-            f"{row.max_active_mismatch_pu * base_power_mva:.6f}",
-            f"{row.max_reactive_mismatch_pu * base_power_mva:.6f}",
-            f"{row.residual_inf_pu:.8e}",
-            f"{row.residual_l2_pu:.8e}",
-            f"{row.max_angle_step_degrees:.8f}",
-            f"{row.max_voltage_step_pu:.8f}",
-        )
-        for row in iterations
-    ]
-    _print_ascii_table(
-        f"{solver_name} iterations",
-        (
-            "Iter",
-            "max |dP| MW",
-            "max |dQ| MVAr",
-            "||r||inf p.u.",
-            "||r||2 p.u.",
-            "max |dtheta| deg",
-            "max |dV| p.u.",
-        ),
-        rows,
-        alignments=("right",) * 7,
-        file=file,
+    printer = IterationTablePrinter(
+        solver_name=solver_name, base_power_mva=base_power_mva, file=file
     )
+    printer.start()
+    for row in iterations:
+        printer.row(row)
 
 
 def print_maximum_bus_mismatches(

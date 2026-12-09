@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+import time
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
@@ -49,9 +50,10 @@ from escapes.models.static import (
     TransformerControl,
 )
 from escapes.printing import (
-    print_iteration_history,
+    IterationTablePrinter,
     print_maximum_bus_mismatches,
 )
+from escapes.solvers._shunts import switched_shunt_injections
 from escapes.system import PowerFlowCase
 
 if TYPE_CHECKING:
@@ -65,10 +67,6 @@ ComplexArray = NDArray[np.complex128]
 
 class PowerFlowError(RuntimeError):
     """Raised when a power-flow case cannot be solved reliably."""
-
-
-class PowerFlowConvergenceError(PowerFlowError):
-    """Raised when Newton-Raphson fails to converge within the iteration limit."""
 
 
 @dataclass(frozen=True)
@@ -167,6 +165,9 @@ class ACPFResult:
     transformers: tuple[ACBranchPowerFlowResult, ...]
     iterations: tuple[NewtonRaphsonIteration, ...]
     q_limit_events: tuple[str, ...]
+    converged: bool = field(default=True, kw_only=True)
+    message: str = field(default="", kw_only=True)
+    solve_time_seconds: float = field(default=0.0, kw_only=True)
 
     @property
     def iteration_count(self) -> int:
@@ -228,6 +229,39 @@ class NewtonRaphsonACPF:
         self._approach = approach
 
     def solve(
+        self,
+        system: PowerFlowCase,
+        *,
+        additional_power_injections: Mapping[int, tuple[float, float]] | None = None,
+        initial_bus_state: Mapping[int, tuple[float, float]] | None = None,
+        transformer_tap_overrides: Mapping[UUID, float] | None = None,
+        phase_shift_overrides: Mapping[UUID, float] | None = None,
+        shunt_power_injections: Mapping[int, float] | None = None,
+        _unified_links: tuple[LCCLink, ...] | None = None,
+    ) -> ACPFResult | ACDCPowerFlowResult:
+        """Solve ``system`` without modifying its input components.
+
+        A run that does not converge is not an exception: the last iterate is
+        returned with ``result.converged`` set to ``False`` and the reason in
+        ``result.message``. The wall-clock solve time is stored in
+        ``result.solve_time_seconds``.
+        """
+        start_time = time.perf_counter()
+        result = self._solve(
+            system,
+            additional_power_injections=additional_power_injections,
+            initial_bus_state=initial_bus_state,
+            transformer_tap_overrides=transformer_tap_overrides,
+            phase_shift_overrides=phase_shift_overrides,
+            shunt_power_injections=shunt_power_injections,
+            _unified_links=_unified_links,
+        )
+        elapsed_seconds = time.perf_counter() - start_time
+        if self._print_iterations and not result.converged:
+            print(f"\nDid not converge after {elapsed_seconds:.2f} s: {result.message}")
+        return replace(result, solve_time_seconds=elapsed_seconds)
+
+    def _solve(
         self,
         system: PowerFlowCase,
         *,
@@ -353,6 +387,8 @@ class NewtonRaphsonACPF:
                 "transformer overrides reference unknown branches: "
                 f"{sorted(str(identifier) for identifier in unknown_override_ids)}"
             )
+        if shunt_power_injections is None:
+            shunt_power_injections = switched_shunt_injections(system)
         y_bus = self._build_sparse_y_bus(
             buses,
             lines,
@@ -507,6 +543,52 @@ class NewtonRaphsonACPF:
                 voltage_magnitudes, angles = parsed_voltage, parsed_angles
             else:
                 voltage_magnitudes, angles = flat_voltage, flat_angles
+        warm_start_p = p_specified
+        if _unified_links:
+            from escapes.solvers._acdc import (
+                converter_injections,
+                evaluate_link_state,
+                seeded_link_variables,
+            )
+
+            initial_voltage_by_bus = {
+                number: float(voltage_magnitudes[index])
+                for number, index in bus_index.items()
+            }
+            link_variables = np.asarray(
+                [
+                    seeded_link_variables(
+                        link, initial_voltage_by_bus, settings.base_power_mva
+                    )
+                    for link in _unified_links
+                ],
+                dtype=np.float64,
+            )
+            # Include the seeded converter power so warm-start angles reflect
+            # the HVDC transfers instead of an AC-only operating point.
+            seeded_results = tuple(
+                evaluate_link_state(
+                    link,
+                    initial_voltage_by_bus,
+                    settings.base_power_mva,
+                    (
+                        float(link_variables[index, 0]),
+                        float(link_variables[index, 1]),
+                        float(link_variables[index, 2]),
+                    ),
+                )[1]
+                for index, link in enumerate(_unified_links)
+            )
+            warm_start_p = p_specified.copy()
+            for number, (active_mw, _) in converter_injections(
+                _unified_links, seeded_results
+            ).items():
+                if number in bus_index:
+                    warm_start_p[bus_index[number]] += (
+                        active_mw / settings.base_power_mva
+                    )
+        else:
+            link_variables = np.empty((0, 3), dtype=np.float64)
         if (
             initial_bus_state is None
             and self._warm_start
@@ -517,21 +599,11 @@ class NewtonRaphsonACPF:
                 y_bus,
                 voltage_magnitudes,
                 angles,
-                p_specified,
+                warm_start_p,
                 non_reference,
                 pq_buses,
             )
         self._validate_initial_state(buses, voltage_magnitudes, angles)
-
-        if _unified_links:
-            from escapes.solvers._acdc import initial_link_variables
-
-            link_variables = np.asarray(
-                [initial_link_variables(link) for link in _unified_links],
-                dtype=np.float64,
-            )
-        else:
-            link_variables = np.empty((0, 3), dtype=np.float64)
 
         active_tolerance_pu = settings.active_tolerance_mw / settings.base_power_mva
         reactive_tolerance_pu = (
@@ -542,6 +614,48 @@ class NewtonRaphsonACPF:
         q_limit_events: list[str] = []
         previous_angle_step_degrees = 0.0
         previous_voltage_step_pu = 0.0
+        printer = (
+            IterationTablePrinter(
+                solver_name=type(self).__name__,
+                base_power_mva=settings.base_power_mva,
+            )
+            if self._print_iterations
+            else None
+        )
+        if printer is not None:
+            printer.start()
+
+        def finish(*, converged: bool, message: str) -> ACPFResult:
+            """Build the result at the current iterate and print its mismatches."""
+
+            result = self._build_result(
+                buses,
+                voltage_magnitudes,
+                angles,
+                calculated_p,
+                calculated_q,
+                p_specified_iteration,
+                q_specified_iteration + svc_q_by_bus,
+                final_bus_types,
+                settings,
+                iteration_metrics,
+                q_limit_events,
+                generators,
+                loads,
+                lines,
+                transformers,
+                transformer_tap_overrides or {},
+                phase_shift_overrides or {},
+                original_buses=original_buses,
+                reported_buses=reported_buses,
+                bus_index=bus_index,
+            )
+            if self._print_iterations:
+                print_maximum_bus_mismatches(
+                    result.buses,
+                    base_power_mva=settings.base_power_mva,
+                )
+            return replace(result, converged=converged, message=message)
 
         for iteration in range(settings.max_iterations + 1):
             calculated_p, calculated_q = self._calculate_power(
@@ -550,6 +664,22 @@ class NewtonRaphsonACPF:
             svc_q_by_bus, svc_derivatives = self._svc_injections(
                 svc_controls, voltage_magnitudes, len(buses)
             )
+            if settings.enforce_q_limits:
+                # Limits are written to the base specification so they persist
+                # when unified converter injections are added below.
+                self._apply_q_limits(
+                    buses,
+                    pv_buses,
+                    pq_buses,
+                    generators_by_bus,
+                    q_load,
+                    calculated_q,
+                    q_specified,
+                    final_bus_types,
+                    settings.base_power_mva,
+                    settings.q_limit_tolerance_mvar,
+                    q_limit_events,
+                )
             p_specified_iteration = p_specified
             q_specified_iteration = q_specified
             link_results = ()
@@ -600,20 +730,6 @@ class NewtonRaphsonACPF:
                     q_specified_iteration[index] += (
                         reactive_mvar / settings.base_power_mva
                     )
-            if settings.enforce_q_limits:
-                self._apply_q_limits(
-                    buses,
-                    pv_buses,
-                    pq_buses,
-                    generators_by_bus,
-                    q_load,
-                    calculated_q,
-                    q_specified_iteration,
-                    final_bus_types,
-                    settings.base_power_mva,
-                    settings.q_limit_tolerance_mvar,
-                    q_limit_events,
-                )
 
             active_mismatch = (
                 p_specified_iteration[non_reference] - calculated_p[non_reference]
@@ -643,45 +759,15 @@ class NewtonRaphsonACPF:
                     max_voltage_step_pu=previous_voltage_step_pu,
                 )
             )
+            if printer is not None:
+                printer.row(iteration_metrics[-1])
 
             if (
                 max_active_mismatch <= active_tolerance_pu
                 and max_reactive_mismatch <= reactive_tolerance_pu
                 and max_dc_mismatch <= unified_tolerance_pu
             ):
-                result = self._build_result(
-                    buses,
-                    voltage_magnitudes,
-                    angles,
-                    calculated_p,
-                    calculated_q,
-                    p_specified_iteration,
-                    q_specified_iteration + svc_q_by_bus,
-                    final_bus_types,
-                    settings,
-                    iteration_metrics,
-                    q_limit_events,
-                    generators,
-                    loads,
-                    lines,
-                    transformers,
-                    transformer_tap_overrides or {},
-                    phase_shift_overrides or {},
-                    original_buses=original_buses,
-                    reported_buses=reported_buses,
-                    bus_index=bus_index,
-                )
-                if self._print_iterations:
-                    print_iteration_history(
-                        result.iterations,
-                        solver_name=type(self).__name__,
-                        base_power_mva=settings.base_power_mva,
-                    )
-                    print_maximum_bus_mismatches(
-                        result.buses,
-                        base_power_mva=settings.base_power_mva,
-                    )
-                return result
+                return finish(converged=True, message="")
             if iteration == settings.max_iterations:
                 break
 
@@ -733,18 +819,26 @@ class NewtonRaphsonACPF:
             voltage_correction = correction[len(non_reference) : ac_state_size]
             link_correction = correction[ac_state_size:].reshape((-1, 3))
             if settings.step_limits:
-                angle_correction = np.clip(
-                    angle_correction,
-                    -settings.max_angle_step_rad,
-                    settings.max_angle_step_rad,
+                # Scale the whole correction so the largest component meets its
+                # limit; clipping components independently would rotate the
+                # Newton direction and can destroy its descent property.
+                largest_angle = self._max_abs(angle_correction)
+                largest_voltage = self._max_abs(voltage_correction)
+                step_scale = min(
+                    1.0,
+                    settings.max_angle_step_rad / largest_angle
+                    if largest_angle > 0.0
+                    else 1.0,
+                    settings.max_voltage_step_pu / largest_voltage
+                    if largest_voltage > 0.0
+                    else 1.0,
                 )
-                voltage_correction = np.clip(
-                    voltage_correction,
-                    -settings.max_voltage_step_pu,
-                    settings.max_voltage_step_pu,
-                )
+                angle_correction = angle_correction * step_scale
+                voltage_correction = voltage_correction * step_scale
+                link_correction = link_correction * step_scale
             scale = 1.0
             accepted = False
+            current_residual_norm = float(np.linalg.norm(residuals))
             for _ in range(16):
                 trial_angles = angles.copy()
                 trial_voltages = voltage_magnitudes.copy()
@@ -834,10 +928,7 @@ class NewtonRaphsonACPF:
                             trial_dc_residuals,
                         )
                     )
-                    if (
-                        self._max_abs(trial_residual) < self._max_abs(residuals)
-                        or scale <= 1e-4
-                    ):
+                    if float(np.linalg.norm(trial_residual)) < current_residual_norm:
                         voltage_magnitudes = trial_voltages
                         angles = trial_angles
                         link_variables = trial_link_variables
@@ -845,29 +936,27 @@ class NewtonRaphsonACPF:
                         break
                 scale *= 0.5
             if not accepted:
-                raise PowerFlowConvergenceError(
-                    "Newton-Raphson line search could not find a valid "
-                    "residual-reducing step"
+                return finish(
+                    converged=False,
+                    message=(
+                        "Newton-Raphson line search could not find a valid "
+                        "residual-reducing step"
+                    ),
                 )
             previous_angle_step_degrees = math.degrees(
                 scale * self._max_abs(angle_correction)
             )
             previous_voltage_step_pu = scale * self._max_abs(voltage_correction)
 
-        if self._print_iterations:
-            print_iteration_history(
-                iteration_metrics,
-                solver_name=type(self).__name__,
-                base_power_mva=settings.base_power_mva,
-            )
         final_metrics = iteration_metrics[-1]
-        raise PowerFlowConvergenceError(
-            f"Newton-Raphson did not converge after {settings.max_iterations} "
+        return finish(
+            converged=False,
+            message=f"Newton-Raphson did not converge after {settings.max_iterations} "
             f"iterations; maximum active mismatch is "
             f"{final_metrics.max_active_mismatch_pu * settings.base_power_mva:.6g} MW "
             f"and reactive mismatch is "
             f"{final_metrics.max_reactive_mismatch_pu * settings.base_power_mva:.6g} "
-            "MVAr"
+            "MVAr",
         )
 
     def _resolve_settings(self, system: PowerFlowCase) -> NewtonRaphsonSettings:
@@ -1151,12 +1240,12 @@ class NewtonRaphsonACPF:
             by_terminal[key] = index
 
         for compensator in compensators:
-            if (
-                compensator.state.strip().upper() == "D"
-                or compensator.bypass.strip().upper() == "L"
-            ):
+            if compensator.state.strip().upper() == "D":
                 continue
-            delta_reactance = (compensator.initial_reactance or 0.0) / 100.0
+            bypassed = compensator.bypass.strip().upper() == "L"
+            delta_reactance = (
+                0.0 if bypassed else (compensator.initial_reactance or 0.0) / 100.0
+            )
             if not math.isfinite(delta_reactance):
                 raise PowerFlowError(
                     f"series compensator {compensator.name!r} has non-finite reactance"
@@ -1173,8 +1262,6 @@ class NewtonRaphsonACPF:
                 branches[branch_index] = branch.model_copy(
                     update={"reactance_pu": branch.reactance_pu + delta_reactance}
                 )
-                continue
-            if math.isclose(delta_reactance, 0.0, abs_tol=1e-12):
                 continue
             branch = Line(
                 name=f"{compensator.name}-series",
@@ -1399,14 +1486,9 @@ class NewtonRaphsonACPF:
 
     @staticmethod
     def _valid_unified_link_state(link: LCCLink, state: FloatArray) -> bool:
-        if state.shape != (3,) or not np.all(np.isfinite(state)) or state[0] <= 0:
-            return False
-        return all(
-            end.min_angle_degrees <= angle <= end.max_angle_degrees
-            for end, angle in zip(
-                (link.rectifier, link.inverter), state[1:], strict=True
-            )
-        )
+        from escapes.solvers._acdc import valid_link_variables
+
+        return valid_link_variables(link, state)
 
     @classmethod
     def _augment_unified_jacobian(
@@ -1633,8 +1715,9 @@ class NewtonRaphsonACPF:
         for control in controls:
             control_voltage = float(voltage_magnitudes[control.controlled_bus_index])
             device_voltage = float(voltage_magnitudes[control.bus_index])
-            lower = control.minimum_reactive_pu * control_voltage**2
-            upper = control.maximum_reactive_pu * control_voltage**2
+            # At a limit the SVC is a fixed susceptance at its own terminal.
+            lower = control.minimum_reactive_pu * device_voltage**2
+            upper = control.maximum_reactive_pu * device_voltage**2
             if lower > upper:
                 raise PowerFlowError(
                     "static VAR compensator has inconsistent reactive limits"
@@ -1657,17 +1740,18 @@ class NewtonRaphsonACPF:
                 derivative_device = 0.0
             if reactive_pu < lower:
                 reactive_pu = lower
-                derivative_control = 2.0 * control.minimum_reactive_pu * control_voltage
-                derivative_device = 0.0
+                derivative_control = 0.0
+                derivative_device = 2.0 * control.minimum_reactive_pu * device_voltage
             elif reactive_pu > upper:
                 reactive_pu = upper
-                derivative_control = 2.0 * control.maximum_reactive_pu * control_voltage
-                derivative_device = 0.0
+                derivative_control = 0.0
+                derivative_device = 2.0 * control.maximum_reactive_pu * device_voltage
             injections[control.bus_index] += reactive_pu
             control_key = (control.bus_index, control.controlled_bus_index)
-            derivatives[control_key] = (
-                derivatives.get(control_key, 0.0) + derivative_control
-            )
+            if derivative_control:
+                derivatives[control_key] = (
+                    derivatives.get(control_key, 0.0) + derivative_control
+                )
             if derivative_device:
                 device_key = (control.bus_index, control.bus_index)
                 derivatives[device_key] = (
@@ -1682,7 +1766,9 @@ class NewtonRaphsonACPF:
         pq_buses: list[int],
         shape: tuple[int, int],
     ) -> csr_matrix:
-        reactive_row = {bus: row for row, bus in enumerate(pq_buses)}
+        reactive_row = {
+            bus: len(non_reference) + row for row, bus in enumerate(pq_buses)
+        }
         voltage_column = {
             bus: len(non_reference) + column for column, bus in enumerate(pq_buses)
         }

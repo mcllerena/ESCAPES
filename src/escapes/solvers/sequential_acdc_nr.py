@@ -6,14 +6,18 @@ import math
 from collections.abc import Mapping
 
 from escapes.constants import DEFAULT_NR_TOLERANCE_PU
+from escapes.models.static import ACBus
 from escapes.solvers._acdc import (
     ACDCIteration,
     ACDCPowerFlowResult,
+    ACSolveFailedError,
     ControlOverrides,
+    OuterIterationPrinter,
     build_control_overrides,
     build_lcc_links,
     bus_state_from_result,
     converter_injections,
+    nonconverged_acdc_result,
     shunt_injections_by_bus,
     shunt_results,
     solve_link,
@@ -23,7 +27,6 @@ from escapes.solvers._acdc import (
 from escapes.solvers.nr import (
     ACPFResult,
     NewtonRaphsonACPF,
-    PowerFlowConvergenceError,
 )
 from escapes.system import PowerFlowCase
 
@@ -67,22 +70,70 @@ class SequentialACDCNewtonRaphson:
             raise TypeError("warm_start must be a bool")
         self._max_iterations = max_iterations
         self._tolerance = tolerance
+        self._print_iterations = print_iterations
+        # Inner AC solves stay silent; one outer-iteration table is printed.
         self._ac_solver = NewtonRaphsonACPF(
             max_iterations=ac_max_iterations,
             tolerance=tolerance,
             active_tolerance_mw=active_tolerance_mw,
             reactive_tolerance_mvar=reactive_tolerance_mvar,
-            print_iterations=print_iterations,
+            print_iterations=False,
             warm_start=warm_start,
             approach="ac",
         )
 
     def solve(self, system: PowerFlowCase) -> ACDCPowerFlowResult:
+        """Solve ``system``; a run that does not converge has ``converged=False``."""
+        self._ac_results: list[ACPFResult] = []
+        self._printer = OuterIterationPrinter(
+            enabled=self._print_iterations, first_iteration=0
+        )
+        self._history: list[ACDCIteration] = []
+        self._overrides = build_control_overrides(system)
+        try:
+            return self._solve_loop(system)
+        except ACSolveFailedError as failure:
+            self._record(failure.result)
+            return self._nonconverged(system, failure.result.message)
+
+    def _nonconverged(self, system: PowerFlowCase, message: str) -> ACDCPowerFlowResult:
+        return nonconverged_acdc_result(
+            system,
+            ac_results=self._ac_results,
+            history=self._history,
+            overrides=self._overrides,
+            method="sequential",
+            message=message,
+            printer=self._printer,
+        )
+
+    def _solve_loop(self, system: PowerFlowCase) -> ACDCPowerFlowResult:
         links = build_lcc_links(system)
-        overrides = build_control_overrides(system)
-        ac_result = self._solve_ac(system, overrides)
-        history: list[ACDCIteration] = []
-        previous_injections: Mapping[int, tuple[float, float]] = {}
+        overrides = self._overrides
+        initial_injections: Mapping[int, tuple[float, float]] = {}
+        if links:
+            # Solve the DC links at the case voltages first: an AC solve without
+            # converter injections is a different, often infeasible, operating point.
+            case_voltages = {
+                bus.number: bus.voltage_pu
+                for bus in system.get_components(ACBus)
+                if bus.available
+            }
+            base_power_mva = self._ac_solver._resolve_settings(system).base_power_mva
+            initial_injections = converter_injections(
+                links,
+                tuple(
+                    solve_link(link, case_voltages, base_power_mva)[1] for link in links
+                ),
+            )
+        ac_result = self._solve_ac(
+            system,
+            overrides,
+            additional_power_injections=initial_injections,
+        )
+        history = self._history
+        self._record(ac_result)
+        previous_injections: Mapping[int, tuple[float, float]] = initial_injections
         base_power_mva = ac_result.settings.base_power_mva
 
         if not links:
@@ -94,6 +145,7 @@ class SequentialACDCNewtonRaphson:
                     controls_changed=False,
                 )
             )
+            self._printer.finish(ac_result)
             return ACDCPowerFlowResult(
                 ac_result=ac_result,
                 lcc_results=(),
@@ -115,6 +167,7 @@ class SequentialACDCNewtonRaphson:
                 additional_power_injections=injections,
                 initial_bus_state=bus_state_from_result(ac_result),
             )
+            self._record(next_ac_result)
             voltage_change = _voltage_change(ac_result, next_ac_result)
             injection_change = _injection_change(previous_injections, injections)
             controls_changed = update_control_overrides(
@@ -141,6 +194,7 @@ class SequentialACDCNewtonRaphson:
                     )
                     for link in links
                 )
+                self._printer.finish(next_ac_result)
                 return ACDCPowerFlowResult(
                     ac_result=next_ac_result,
                     lcc_results=tuple(item[1] for item in final_links),
@@ -151,10 +205,15 @@ class SequentialACDCNewtonRaphson:
             ac_result = next_ac_result
             previous_injections = injections
 
-        raise PowerFlowConvergenceError(
+        return self._nonconverged(
+            system,
             f"sequential AC/DC power flow did not converge after "
-            f"{self._max_iterations} iterations"
+            f"{self._max_iterations} iterations",
         )
+
+    def _record(self, result: ACPFResult) -> None:
+        self._ac_results.append(result)
+        self._printer.add(result)
 
     def _solve_ac(
         self,
@@ -174,6 +233,8 @@ class SequentialACDCNewtonRaphson:
         )
         if not isinstance(result, ACPFResult):
             raise TypeError("the sequential AC subsolver returned an unexpected result")
+        if not result.converged:
+            raise ACSolveFailedError(result)
         return result
 
 
@@ -198,14 +259,8 @@ def _injection_change(
     return max(
         (
             max(
-                abs(
-                    current.get(bus, (0.0, 0.0))[0]
-                    - previous.get(bus, (0.0, 0.0))[0]
-                ),
-                abs(
-                    current.get(bus, (0.0, 0.0))[1]
-                    - previous.get(bus, (0.0, 0.0))[1]
-                ),
+                abs(current.get(bus, (0.0, 0.0))[0] - previous.get(bus, (0.0, 0.0))[0]),
+                abs(current.get(bus, (0.0, 0.0))[1] - previous.get(bus, (0.0, 0.0))[1]),
             )
             for bus in previous.keys() | current.keys()
         ),

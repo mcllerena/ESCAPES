@@ -19,7 +19,6 @@ from escapes.solvers.nr import (
     NewtonRaphsonACPF,
     NewtonRaphsonIteration,
     NewtonRaphsonSettings,
-    PowerFlowConvergenceError,
     PowerFlowError,
 )
 from escapes.solvers.sequential_acdc_nr import SequentialACDCNewtonRaphson
@@ -39,7 +38,6 @@ __all__ = [
     "NewtonRaphsonACPF",
     "NewtonRaphsonIteration",
     "NewtonRaphsonSettings",
-    "PowerFlowConvergenceError",
     "PowerFlowError",
     "SequentialACDCNewtonRaphson",
     "ShuntPowerFlowResult",

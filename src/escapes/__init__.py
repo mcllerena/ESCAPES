@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from escapes.solvers._acdc import ACDCPowerFlowResult
+    from escapes.solvers.nr import ACPFResult
     from escapes.system import PowerFlowCase
 
-__all__ = ["load_system"]
+__all__ = ["export_results", "load_system"]
 
 
 def load_system(source: str | Path) -> PowerFlowCase:
@@ -34,6 +36,18 @@ def load_system(source: str | Path) -> PowerFlowCase:
             f"Unsupported system file format {suffix!r}; "
             "currently supported: .pwf, .ntw."
         )
+    system.source_path = path
     elapsed = time.perf_counter() - start_time
     print(f'SUCCESS: File "{path.name}" parsed in {elapsed:.2f} seconds.')
     return system
+
+
+def export_results(
+    system: PowerFlowCase,
+    result: ACPFResult | ACDCPowerFlowResult,
+    output_path: str | Path | None = None,
+) -> Path:
+    """Export solved results to an Excel workbook; see ``escapes.exporter``."""
+    from escapes.exporter import export_results as _export_results
+
+    return _export_results(system, result, output_path)
